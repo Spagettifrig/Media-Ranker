@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseProfile, normalizeLibrary, fetchLibrary, createImporter, parseLoginUsers, detectAccounts, parseAppInfo, readLocalLibrary } = require('../electron/steam');
+const { parseProfile, normalizeLibrary, fetchLibrary, createImporter, parseLoginUsers, detectAccounts, parseAppInfo, parseAppInfoShard, readLocalLibrary } = require('../electron/steam');
 
 const steamId = '76561198000000000';
 const key = 'a'.repeat(32);
@@ -172,7 +172,8 @@ test('detected Steam accounts come from loginusers.vdf, most recent first, with 
   const reads = [];
   const accounts = await detectAccounts({ steamPath: async () => '/steam', readFile: async (file) => {
     reads.push(file);
-    if (file.startsWith('/steam')) return vdf;
+    // path.join writes backslashes on Windows.
+    if (file.replaceAll('\\', '/').startsWith('/steam')) return vdf;
     throw new Error('missing');
   } });
   assert.equal(accounts.length, 2);
@@ -211,4 +212,63 @@ test('a detected account library is read from Steam on this PC without a key', a
     if (file.endsWith('loginusers.vdf')) return files[file];
     throw new Error('missing');
   } }), /Open Steam once/);
+});
+
+/** One file of the newer catalogue: header, 80-byte rows, key names, then SHA-1 + KeyValues per app. */
+function shardFixture(apps) {
+  const strings = ['appinfo', 'common', 'name', 'type', 'gameid', 'mtime', 'languages'];
+  const u32 = (...values) => { const out = Buffer.alloc(values.length * 4); values.forEach((n, i) => out.writeUInt32LE(n, i * 4)); return out; };
+  const text = (value) => Buffer.from(`${value}\0`, 'utf8');
+  const field = (type, key, value = Buffer.alloc(0)) => Buffer.concat([Buffer.from([type]), u32(strings.indexOf(key)), value]);
+  const end = Buffer.from([8]);
+  const rows = [];
+  const blobs = [];
+  let offset = 0;
+  for (const [id, name, type] of apps) {
+    const blob = Buffer.concat([Buffer.alloc(20, 1), field(0, 'appinfo'), field(0, 'common'),
+      field(1, 'name', text(name)), field(1, 'type', text(type)), field(2, 'gameid', u32(id)), field(7, 'mtime', Buffer.alloc(8, 9)),
+      field(0, 'languages'), end, end, end, end]);
+    const row = Buffer.alloc(80);
+    u32(id, offset, blob.length).copy(row);
+    rows.push(row); blobs.push(blob);
+    offset += blob.length;
+  }
+  const index = Buffer.concat(rows);
+  const keys = Buffer.concat(strings.map(text));
+  return Buffer.concat([u32(0x0756442a, 1, 0, 256, apps.length, index.length, strings.length, keys.length, offset, 0, 0), index, keys, ...blobs]);
+}
+
+test('a file of the newer Steam catalogue yields app names and types', () => {
+  const buffer = shardFixture([[440, 'Team Fortress 2', 'Game'], [570, 'Dota 2 日本', 'game']]);
+  const apps = parseAppInfoShard(buffer);
+  assert.deepEqual([...apps], [['440', { name: 'Team Fortress 2', type: 'game' }], ['570', { name: 'Dota 2 日本', type: 'game' }]]);
+  assert.equal(parseAppInfoShard(shardFixture([])).size, 0);
+  assert.equal(parseAppInfoShard(Buffer.from('not a Steam file at all, but long enough to have a header')).size, 0);
+  for (const cut of [0, 44, 100, 200, buffer.length - 30]) assert.doesNotThrow(() => parseAppInfoShard(buffer.subarray(0, cut)));
+});
+
+test('the newer catalogue folder is used, and the old single file still works without it', async () => {
+  const at = (...parts) => path.join('/steam', ...parts);
+  const files = {
+    [at('config', 'loginusers.vdf')]: `"users" { "76561199384249694" { "PersonaName" "Spagetti" "MostRecent" "1" } }`,
+    [at('appcache', 'appinfo', 'appinfo_00.vdf')]: shardFixture([[440, 'Team Fortress 2', 'Game']]),
+    [at('appcache', 'appinfo', 'appinfo_fa.vdf')]: shardFixture([[620, 'Portal 2', 'Game'], [700, 'A Soundtrack', 'Music']]),
+    [at('appcache', 'appinfo', 'appinfo_fb.vdf')]: Buffer.from('damaged'),
+    [at('userdata', '1423983966', 'config', 'localconfig.vdf')]:
+      `"UserLocalConfigStore" { "Software" { "Valve" { "Steam" { "apps" { "440" { "playtime" "95" } } } } } }`,
+  };
+  const folders = {
+    [at('appcache', 'appinfo')]: ['appinfo_00.vdf', 'appinfo_fa.vdf', 'appinfo_fb.vdf', 'appinfo_fc.vdf', 'notes.txt'],
+    [at('appcache', 'librarycache')]: ['620', '700'],
+  };
+  const options = {
+    steamPath: async () => '/steam',
+    readFile: async (file) => { if (file in files) return files[file]; throw new Error('missing'); },
+    readdir: async (folder) => { if (folder in folders) return folders[folder]; throw new Error('missing'); },
+  };
+  const read = async () => (await readLocalLibrary('76561199384249694', options)).games.map((game) => [game.steamAppId, game.title, game.hours]);
+  assert.deepEqual(await read(), [['620', 'Portal 2', null], ['440', 'Team Fortress 2', 1.6]]);
+  delete folders[at('appcache', 'appinfo')];
+  files[at('appcache', 'appinfo.vdf')] = appInfoFixture([[440, 'Team Fortress 2', 'Game']]);
+  assert.deepEqual(await read(), [['440', 'Team Fortress 2', 1.6]]);
 });

@@ -9,8 +9,10 @@ const EDGE_GAP_PX = 8;
  * is always fully visible.
  *
  * `items`: [{ key, label, danger?, onSelect }]
+ * `anchor`: ref to the button that opened it, if any. A press on it is left for
+ * the button to handle, or closing the menu would just open it again.
  */
-export default function ContextMenu({ x, y, items, onClose }) {
+export default function ContextMenu({ x, y, items, onClose, anchor = null }) {
   const ref = useRef(null);
   const [pos, setPos] = useState({ left: x, top: y });
 
@@ -28,7 +30,7 @@ export default function ContextMenu({ x, y, items, onClose }) {
   // Anything that isn't a click on the menu itself dismisses it.
   useEffect(() => {
     function onPointerDown(event) {
-      if (!ref.current?.contains(event.target)) onClose();
+      if (!ref.current?.contains(event.target) && !anchor?.current?.contains(event.target)) onClose();
     }
     function onKeyDown(event) {
       if (event.key === 'Escape') {
@@ -48,7 +50,7 @@ export default function ContextMenu({ x, y, items, onClose }) {
       window.removeEventListener('blur', onClose);
       document.removeEventListener('scroll', onClose, true);
     };
-  }, [onClose]);
+  }, [onClose, anchor]);
 
   return createPortal(
     <div

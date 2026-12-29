@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import BinIcon from './BinIcon.jsx';
+import CloseButton from './CloseButton.jsx';
 import SupporterMark from './SupporterMark.jsx';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -122,21 +124,15 @@ export default function FriendsView({ onClose, onOpenProfile, onFriendsChanged }
 
   return createPortal(
     <div className="overlay" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label="Friends" tabIndex={-1} ref={ref}>
+      <div className="sheet sheet--tab" role="dialog" aria-modal="true" aria-label="Friends" tabIndex={-1} ref={ref}>
         <header className="sheet__head">
           <h2>Friends</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="settings__body">
           <section className="settings__section">
             <h3 className="keys__title">Find people</h3>
-            <p className="settings__row-desc">
-              Search by username. Once you are friends you can each see the other&apos;s full
-              profile, even with nothing in common.
-            </p>
             <div className="catalog__search">
               <SearchIcon />
               <input
@@ -166,10 +162,10 @@ export default function FriendsView({ onClose, onOpenProfile, onFriendsChanged }
             {query.trim().length >= MIN_QUERY ? (
               <div className="people">
                 {searching && results.length === 0 ? (
-                  <p className="settings__row-desc">Searching…</p>
+                  <p className="field__hint">Searching…</p>
                 ) : null}
                 {!searching && results.length === 0 ? (
-                  <p className="settings__row-desc">Nobody matches “{query.trim()}”.</p>
+                  <p className="field__hint">Nobody matches “{query.trim()}”.</p>
                 ) : null}
                 {results.map((person) => (
                   <Person
@@ -261,10 +257,10 @@ export default function FriendsView({ onClose, onOpenProfile, onFriendsChanged }
 
           <section className="settings__section">
             <h3 className="keys__title">Your friends</h3>
-            {loading ? <p className="settings__row-desc">Loading…</p> : null}
+            {loading ? <p className="field__hint">Loading…</p> : null}
             {!loading && friends.length === 0 ? (
-              <p className="settings__row-desc">
-                No friends yet. Search for someone above — they will get a request to accept.
+              <p className="field__hint">
+                No friends yet.
               </p>
             ) : null}
             <div className="people">
@@ -277,11 +273,13 @@ export default function FriendsView({ onClose, onOpenProfile, onFriendsChanged }
                   action={
                     <button
                       type="button"
-                      className="btn btn--danger-ghost btn--sm"
+                      className="btn btn--danger-ghost btn--sm btn--icon"
                       disabled={pending === person.id}
                       onClick={() => act(person.id, () => window.api.removeFriend(person.id))}
+                      aria-label={`Remove ${person.displayName || person.username}`}
+                      title="Remove friend"
                     >
-                      Remove
+                      <BinIcon />
                     </button>
                   }
                 />

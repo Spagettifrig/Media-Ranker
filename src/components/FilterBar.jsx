@@ -4,6 +4,7 @@ import TagChips from './TagChips.jsx';
 import { SORTS, isFiltered, isReorderable } from '../lib/collection.js';
 import { hasPlatforms, platformGroups } from '../lib/media.js';
 import { EXPORT_FORMATS } from '../lib/export-image.js';
+import { useAutoHide } from '../lib/use-auto-hide.js';
 
 /**
  * Search, tag filters, sort order and the image export - everything that
@@ -22,6 +23,9 @@ export default function FilterBar({
 }) {
   const filtered = isFiltered(filters);
   const [open, setOpen] = useState(false);
+  const barRef = useRef(null);
+  const markRef = useRef(null);
+  useAutoHide(barRef, markRef);
   const platforms = filters.platforms ?? [];
   const tagCount = filters.genres.length + filters.modes.length + platforms.length;
 
@@ -37,7 +41,9 @@ export default function FilterBar({
   }
 
   return (
-    <div className="filters">
+    <>
+    <div ref={markRef} aria-hidden="true" />
+    <div ref={barRef} className={`filters${open || tagCount > 0 ? ' filters--open' : ''}`}>
       <div className="filters__row">
         <div className="search">
           <span className="search__icon" aria-hidden="true">
@@ -80,12 +86,13 @@ export default function FilterBar({
 
         <button
           type="button"
-          className={`btn btn--ghost btn--sm${tagCount > 0 ? ' is-on' : ''}`}
+          className={`btn btn--ghost btn--sm filters__toggle${tagCount > 0 ? ' is-on' : ''}${filters.sort !== 'rank' ? ' is-sorted' : ''}`}
+          aria-label="Filters"
           aria-expanded={open}
           onClick={() => setOpen((value) => !value)}
         >
           <FilterIcon />
-          Filters
+          <span className="filters__toggle-label">Filters</span>
           {tagCount > 0 ? <span className="btn__badge">{tagCount}</span> : null}
         </button>
 
@@ -150,7 +157,7 @@ export default function FilterBar({
         </div>
       ) : null}
 
-      <p className="filters__status">
+      <p className={`filters__status${filtered ? ' is-filtered' : ''}`}>
         {filtered ? (
           <>
             Showing <strong>{shown}</strong> of {total} {total === 1 ? config.item : config.items}
@@ -168,6 +175,7 @@ export default function FilterBar({
         ) : null}
       </p>
     </div>
+    </>
   );
 }
 

@@ -1,11 +1,24 @@
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import ContextMenu from './ContextMenu.jsx';
 import SaveIndicator from './SaveIndicator.jsx';
+import { IS_WEB } from '../lib/platform.js';
 
 export const VIEWS = [
   { key: 'board', label: 'Board' },
+  { key: 'next' }, // named per library: you play a game but watch a film
   { key: 'stats', label: 'Stats' },
   { key: 'compare', label: 'Compare' },
   { key: 'awards', label: 'Awards' },
 ];
+
+/** The width mobile.css takes over at. */
+const PHONE = '(max-width: 720px)';
+
+/** Named after what it reads. The website can only reach Steam. */
+function importLabel(config) {
+  if (config.key !== 'games') return 'Import watch history';
+  return IS_WEB ? 'Import Steam library' : 'Import Steam, PlayStation or Xbox library';
+}
 
 /**
  * The strip that sits above every top-level screen: which library you are in,
@@ -15,13 +28,48 @@ export default function TopStrip({
   config,
   view,
   onViewChange,
-  subtitle,
   saveState,
   importing,
   onAdd,
   onSearchAdd,
-  onSteamImport,
+  onImport,
+  nextCount = 0,
 }) {
+  const stripRef = useRef(null);
+  const addRef = useRef(null);
+  const [addMenu, setAddMenu] = useState(null);
+  const closeAddMenu = useCallback(() => setAddMenu(null), []);
+
+  // The filter bar parks itself directly under this strip, and the strip's
+  // height depends on the window width and the library - so it is measured.
+  useLayoutEffect(() => {
+    const node = stripRef.current;
+    if (!node) return undefined;
+    const publish = () =>
+      document.documentElement.style.setProperty('--strip-height', `${node.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+
+  function openAddMenu() {
+    if (addMenu) {
+      closeAddMenu();
+      return;
+    }
+    const box = addRef.current.getBoundingClientRect();
+    const items = [
+      { key: 'search', label: `Add ${config.item}`, onSelect: onSearchAdd },
+      { key: 'import', label: importLabel(config), onSelect: onImport },
+    ];
+    // Making a title out of your own pictures is a job for the computer they are on.
+    if (!matchMedia(PHONE).matches) {
+      items.push({ key: 'file', label: 'Add from image file', onSelect: onAdd });
+    }
+    setAddMenu({ x: box.right, y: box.bottom + 6, items });
+  }
+
   function handleKeyDown(event) {
     const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
     if (delta === 0) return;
@@ -31,10 +79,9 @@ export default function TopStrip({
   }
 
   return (
-    <header className="strip">
+    <header className="strip" ref={stripRef}>
       <div className="strip__heading">
         <h1>{config.title}</h1>
-        <p className="strip__subtitle">{subtitle}</p>
       </div>
 
       <div className="tabs" role="tablist" aria-label="View" onKeyDown={handleKeyDown}>
@@ -49,37 +96,34 @@ export default function TopStrip({
             onClick={() => onViewChange(item.key)}
           >
             <TabIcon view={item.key} />
-            {item.label}
+            {item.label ?? config.next.label}
+            {item.key === 'next' && nextCount > 0 ? <span className="tab__count">{nextCount}</span> : null}
           </button>
         ))}
       </div>
 
       <div className="strip__actions">
         <SaveIndicator state={saveState} />
-        {onSteamImport ? <button type="button" className="btn btn--ghost" onClick={onSteamImport} disabled={importing}>Import games</button> : null}
-        {/* The manual path stays first-class: the catalog needs a key and a
-            connection, and neither is guaranteed. */}
         <button
+          ref={addRef}
           type="button"
-          className="btn btn--ghost"
-          onClick={onAdd}
+          className="btn btn--primary"
+          aria-haspopup="menu"
+          aria-expanded={addMenu !== null}
           disabled={importing}
-          title={`Add a ${config.item} from your own image files`}
+          onClick={openAddMenu}
         >
-          <ImageIcon />
-          {importing ? 'Importing...' : 'From file'}
-        </button>
-        <button type="button" className="btn btn--primary" onClick={onSearchAdd} disabled={importing}>
-          <SearchPlusIcon />
-          {`Add ${config.Item}`}
+          {importing ? 'Importing...' : '+ Add'}
         </button>
       </div>
+      {addMenu ? <ContextMenu {...addMenu} anchor={addRef} onClose={closeAddMenu} /> : null}
     </header>
   );
 }
 
 function TabIcon({ view }) {
   if (view === 'board') return <GridIcon />;
+  if (view === 'next') return <NextIcon />;
   if (view === 'stats') return <ChartIcon />;
   if (view === 'compare') return <CompareIcon />;
   return <TrophyTabIcon />;
@@ -91,6 +135,15 @@ function TrophyTabIcon() {
       <path d="M4.6 2.2h6.8v4a3.4 3.4 0 0 1-6.8 0v-4Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
       <path d="M4.6 3.4H2.8v1.2a2.2 2.2 0 0 0 2 2.19M11.4 3.4h1.8v1.2a2.2 2.2 0 0 1-2 2.19" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
       <path d="M8 9.6v2.4M5.6 13.8h4.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function NextIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M3 3.2v9.6L10 8 3 3.2Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M12.8 3.2v9.6" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
     </svg>
   );
 }
@@ -119,26 +172,6 @@ function CompareIcon() {
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <rect x="1.8" y="3" width="5.2" height="10" rx="1.4" stroke="currentColor" strokeWidth="1.5" />
       <rect x="9" y="3" width="5.2" height="10" rx="1.4" stroke="currentColor" strokeWidth="1.5" />
-    </svg>
-  );
-}
-
-function ImageIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="3" width="12" height="10" rx="1.6" stroke="currentColor" strokeWidth="1.5" />
-      <path d="m3.4 11.2 2.9-3 2.4 2.4 1.9-1.7 2.1 2.3" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="10.2" cy="6.1" r="1.05" fill="currentColor" />
-    </svg>
-  );
-}
-
-function SearchPlusIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.7" />
-      <path d="M7 5.2v3.6M5.2 7h3.6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <path d="m10.6 10.6 3 3" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
     </svg>
   );
 }

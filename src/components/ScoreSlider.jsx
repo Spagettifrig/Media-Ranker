@@ -1,4 +1,4 @@
-import { MAX_SCORE, MIN_SCORE, clampScore, isGoldScore, scoreBand } from '../lib/score.js';
+import { MAX_SCORE, MIN_SCORE, clampScore, isGoldScore, scoreBand, scoreTextColor } from '../lib/score.js';
 
 /**
  * A 1-100 slider whose fill, thumb and value chip all take their colour from
@@ -44,7 +44,12 @@ export default function ScoreSlider({
   return (
     <div
       className={className}
-      style={{ '--fill': band.color, '--ink': band.ink, '--percent': `${percent}%` }}
+      style={{
+        '--fill': band.color,
+        '--fill-text': scoreTextColor(score),
+        '--ink': band.ink,
+        '--percent': `${percent}%`,
+      }}
     >
       <div className="slider__head">
         <span className="slider__label">

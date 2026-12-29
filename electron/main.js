@@ -9,6 +9,7 @@ const { pathToFileURL } = require('node:url');
 const catalog = require('./catalog.js');
 const { createImporter, detectAccounts: detectSteamAccounts, readLocalLibrary: readLocalSteamLibrary } = require('./steam.js');
 const consoles = require('./consoles.js');
+const { createWatchImporter } = require('./watch-history.js');
 const supabase = require('./supabase.js');
 const awards = require('./awards.js');
 const { autoUpdater } = require('electron-updater');
@@ -65,7 +66,13 @@ const CATALOG_IMAGE_HOSTS = new Set(['images.igdb.com', 'image.tmdb.org']);
  * link the app offers is one of these; see the handler for why the list
  * exists rather than any https URL being fine.
  */
-const EXTERNAL_HOSTS = new Set(['buymeacoffee.com', 'www.buymeacoffee.com']);
+const EXTERNAL_HOSTS = new Set([
+  'buymeacoffee.com', 'www.buymeacoffee.com',
+  // Where the movie and show import sends people to download their history.
+  'www.netflix.com', 'simkl.com', 'trakt.tv', 'letterboxd.com', 'chromewebstore.google.com',
+  // "Hear the real soundtrack" in the year recap.
+  'www.youtube.com',
+]);
 
 /** catalogimg://<host>/<path> -> the https URL it stands for, or null. */
 function resolveCatalogImageRequest(requestUrl) {
@@ -277,6 +284,11 @@ const CREDENTIAL_KEYS = ['tmdbToken', 'twitchClientId', 'twitchClientSecret'];
 let credentials = {};
 const steamImporter = createImporter({ matchGames: catalog.steamMatches, download: downloadIntoLibrary });
 const consoleImporter = consoles.createConsoleImporter({ download: downloadIntoLibrary });
+const watchImporter = createWatchImporter({
+  find: (entry) => catalog.findWatched(entry, credentials),
+  detail: (libraryKey, remoteId) => catalog.detail(libraryKey, remoteId, credentials),
+  download: downloadIntoLibrary,
+});
 
 function rememberCredentials(settings) {
   const next = {};
@@ -731,6 +743,43 @@ function registerIpc() {
     }
   });
 
+  /* ---- songs for the year recap --------------------------------------- *
+   * Files the user picks from their own computer. A copy is kept, so the
+   * recap still plays after the original is moved, and like the images only a
+   * bare name inside that one folder is ever read back.
+   * ------------------------------------------------------------------ */
+  const songsDir = path.join(userDataDir, 'songs');
+  const SONG_NAME = /^[0-9a-f-]{36}\.(mp3|m4a|aac|ogg|opus|wav|flac)$/;
+  const MAX_SONG_BYTES = 80 * 1024 * 1024;
+
+  ipcMain.handle('songs:pick', async (event) => {
+    try {
+      const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+        title: 'Choose a song',
+        buttonLabel: 'Use this song',
+        defaultPath: app.getPath('music'),
+        properties: ['openFile'],
+        filters: [{ name: 'Music', extensions: ['mp3', 'm4a', 'aac', 'ogg', 'opus', 'wav', 'flac'] }],
+      });
+      if (picked.canceled || !picked.filePaths.length) return null;
+      const source = picked.filePaths[0];
+      const file = `${crypto.randomUUID()}${path.extname(source).toLowerCase()}`;
+      if (!SONG_NAME.test(file)) throw new Error('That is not a music file Game Ranker can play.');
+      if ((await fsp.stat(source)).size > MAX_SONG_BYTES) throw new Error('That song is too big. Pick one under 80 MB.');
+      await fsp.mkdir(songsDir, { recursive: true });
+      await fsp.copyFile(source, path.join(songsDir, file));
+      return { ok: true, file, name: path.basename(source, path.extname(source)).slice(0, 120) };
+    } catch (error) { return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('songs:read', async (_event, file) => {
+    if (typeof file !== 'string' || !SONG_NAME.test(file)) return null;
+    return fsp.readFile(path.join(songsDir, file)).catch(() => null);
+  });
+  ipcMain.handle('songs:remove', async (_event, file) => {
+    if (typeof file !== 'string' || !SONG_NAME.test(file)) return false;
+    return fsp.unlink(path.join(songsDir, file)).then(() => true, () => false);
+  });
+
   /* Reveal a saved export in the file manager. */
   ipcMain.handle('shell:showItem', async (_event, filePath) => {
     if (typeof filePath !== 'string' || !filePath) return false;
@@ -790,6 +839,30 @@ function registerIpc() {
   });
   ipcMain.handle('consoles:import', async (_event, sessionId, ids) => {
     try { return { ok: true, entries: await consoleImporter.importBatch(sessionId, ids) }; }
+    catch (error) { return { ok: false, error: error.message }; }
+  });
+  // Resolves to null when the file dialog is cancelled.
+  ipcMain.handle('watched:pick', async (event) => {
+    try {
+      const picked = await dialog.showOpenDialog(BrowserWindow.fromWebContents(event.sender), {
+        title: 'Choose your watch history file',
+        buttonLabel: 'Import',
+        defaultPath: app.getPath('downloads'),
+        properties: ['openFile'],
+        filters: [{ name: 'Watch history', extensions: ['csv', 'zip', 'json', 'txt'] }],
+      });
+      if (picked.canceled || !picked.filePaths.length) return null;
+      const file = picked.filePaths[0];
+      if ((await fsp.stat(file)).size > 64 * 1024 * 1024) throw new Error('That file is too big to be a watch history.');
+      return { ok: true, ...watchImporter.preview(path.basename(file), await fsp.readFile(file)) };
+    } catch (error) { return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('watched:match', async (_event, sessionId, keys) => {
+    try { return { ok: true, results: await watchImporter.match(sessionId, keys) }; }
+    catch (error) { return { ok: false, error: error.message }; }
+  });
+  ipcMain.handle('watched:import', async (_event, sessionId, keys) => {
+    try { return { ok: true, entries: await watchImporter.importBatch(sessionId, keys) }; }
     catch (error) { return { ok: false, error: error.message }; }
   });
   ipcMain.handle('steam:accounts', async () => {
@@ -912,6 +985,25 @@ function registerIpc() {
     }
     return { ok: true, reviews };
   });
+
+  /* Unrated and "play next" titles. `have` lists the ones that already have a
+     picture here, so only covers new to this computer are downloaded. */
+  ipcMain.handle('sync:pullUnrated', async (_event, have) => {
+    const result = await supabase.fetchUnrated();
+    if (!result.ok) return result;
+    const known = new Set(Array.isArray(have) ? have : []);
+    const wanted = result.rows.filter((row) => !row.deletedAt && !known.has(row.id) && typeof row.item.coverImageUrl === 'string');
+    for (let i = 0; i < wanted.length; i += 6) {
+      await Promise.all(wanted.slice(i, i + 6).map(async (row) => { row.file = await downloadIntoLibrary(row.item.coverImageUrl); }));
+    }
+    return result;
+  });
+  ipcMain.handle('sync:pushUnrated', async (_event, entries) => {
+    const result = await supabase.pushUnrated(entries);
+    if (!result.ok) console.error('[game-ranker] could not sync unrated titles:', result.error);
+    return result;
+  });
+  ipcMain.handle('sync:removeUnrated', async (_event, ids) => supabase.removeUnrated(ids));
 
   ipcMain.handle('sync:fetchPublicReviews', async (_event, provider, providerId) =>
     supabase.fetchPublicReviews(provider, providerId),

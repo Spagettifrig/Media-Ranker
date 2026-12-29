@@ -744,4 +744,51 @@ async function steamMatches(appIds, credentials) {
     .map(([id, options]) => [id, options.values().next().value]));
 }
 
-module.exports = { search, detail, status, releaseYears, steamMatches };
+/** "Attack on Titan Season 3" and "Mob Psycho 100 II" are filed under the show's own name. */
+const SEASON_SUFFIX = /[\s:,-]+(?:the )?(?:final season|season \d+|\d+(?:st|nd|rd|th) season|part \d+|cour \d+|[ivx]{2,4})$/i;
+
+/**
+ * The movie or show a watch-history entry means, tagged with its library, or
+ * null. Only a title that matches outright counts: a near miss would put
+ * something on the board that was never watched.
+ */
+async function findWatched({ kind, title, year, tmdb, fallbacks = [] }, credentials) {
+  const library = kind === 'movie' ? 'movies' : kind === 'show' ? 'series' : null;
+  const tagged = (key, result) => (result ? { ...result, library: key, provider: PROVIDERS[key].id } : null);
+
+  if (library && tmdb) {
+    // An id the provider no longer knows is not the end of it; the title still might be.
+    const known = await detail(library, tmdb, credentials).catch(() => null);
+    if (known?.imageUrl) return tagged(library, known);
+  }
+
+  const lookUp = async (key, name, nameYear) => {
+    const same = (await search(key, name, credentials)).filter((result) => relevance(name, result.title) >= STRONG_MATCH);
+    // Streaming and release dates straddle a new year often enough to allow one either way.
+    const close = nameYear ? same.filter((result) => Math.abs((result.year ?? 0) - nameYear) <= 1) : same;
+    return close[0] ?? null;
+  };
+
+  if (library) {
+    for (const name of [title, title.replace(SEASON_SUFFIX, ''), ...fallbacks]) {
+      // A later season's year is not the year the show began.
+      const found = await lookUp(library, name, name === title ? year : null);
+      if (found) return tagged(library, found);
+    }
+    return null;
+  }
+
+  // Not told which: whichever of the two far more people know by exactly this name.
+  const [movie, show] = await Promise.all([lookUp('movies', title, year), lookUp('series', title, year)]);
+  if (movie || show) {
+    return !show || (movie && movie.popularity >= show.popularity) ? tagged('movies', movie) : tagged('series', show);
+  }
+  for (const name of [...fallbacks, title.replace(SEASON_SUFFIX, '')]) {
+    if (name === title) continue; // already tried as it stands
+    const found = await lookUp('series', name, null);
+    if (found) return tagged('series', found);
+  }
+  return null;
+}
+
+module.exports = { search, detail, status, releaseYears, steamMatches, findWatched };

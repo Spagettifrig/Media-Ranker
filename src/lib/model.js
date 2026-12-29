@@ -123,6 +123,8 @@ export function createItem(
     storeIds = {},
     platforms = [],
     unrated = false,
+    planned = false,
+    firstPlayed = '',
   } = {},
 ) {
   const config = libraryConfig(libraryKey);
@@ -138,13 +140,17 @@ export function createItem(
     rank: 0,
     overallScore: unrated ? null : computeOverall(categoryScores, config.categories),
     unrated: unrated === true,
+    // On the "play next" list. Always unrated too, so everything that already
+    // keeps unrated items off the board, the stats and the cloud covers it.
+    planned: planned === true && unrated === true,
+    nextPosition: null, // Its place on that list; withRanks fills it in.
     steamAppId: /^[1-9]\d{0,9}$/.test(String(steamAppId ?? '')) ? String(steamAppId) : null,
     storeIds: normalizeStoreIds(storeIds),
     categoryScores,
     disabledCategories: [],
     descriptions: Object.fromEntries(config.descriptionFields.map((d) => [d.key, ''])),
     hoursPlayed: clampHours(hoursPlayed),
-    firstPlayed: '',
+    firstPlayed: normalizeDate(firstPlayed),
     releaseYear: normalizeReleaseYear(releaseYear),
     genres: normalizeTags(genres, config.genres),
     modes: normalizeTags(modes, config.modes),
@@ -224,6 +230,8 @@ export function normalizeItem(libraryKey, raw, index) {
     rank: Number.isFinite(Number(raw?.rank)) ? Number(raw.rank) : index + 1,
     overallScore: raw?.unrated === true ? null : computeOverall(categoryScores, config.categories, disabledCategories),
     unrated: raw?.unrated === true,
+    planned: raw?.planned === true && raw?.unrated === true,
+    nextPosition: raw?.planned === true && raw?.unrated === true && Number.isInteger(raw?.nextPosition) ? raw.nextPosition : null,
     steamAppId: /^[1-9]\d{0,9}$/.test(String(raw?.steamAppId ?? '')) ? String(raw.steamAppId) : null,
     storeIds: normalizeStoreIds(raw?.storeIds),
     categoryScores,
@@ -285,12 +293,29 @@ export function itemFromReview(libraryKey, review, index = 0) {
   );
 }
 
-/** Board position is the array order; `rank` is kept in sync for the data file. */
+/**
+ * Board position is the array order; `rank` is kept in sync for the data file.
+ * A title new to the "play next" list gets the place after the last one.
+ */
 export function withRanks(items) {
   const ranked = items.filter((item) => !item.unrated);
-  const unrated = items.filter((item) => item.unrated);
+  let last = Math.max(-1, ...items.map((item) => (item.planned ? item.nextPosition ?? -1 : -1)));
+  const unrated = items.filter((item) => item.unrated)
+    .map((item) => (item.planned && item.nextPosition == null ? { ...item, nextPosition: ++last } : item));
   return [...ranked.map((item, index) => (item.rank === index + 1 ? item : { ...item, rank: index + 1 })),
     ...unrated.map((item) => item.rank === 0 ? item : { ...item, rank: 0 })];
+}
+
+/**
+ * A "rating" nobody gave: every category still on the starting 50, nothing
+ * marked N/A and not a word written. New items start unrated these days, but
+ * ones added before that landed straight on the board like this.
+ */
+export function neverScored(item) {
+  return !item.unrated
+    && (item.disabledCategories ?? []).length === 0
+    && Object.values(item.categoryScores ?? {}).every((score) => score === DEFAULT_CATEGORY_SCORE)
+    && Object.values(item.descriptions ?? {}).every((text) => !text.trim());
 }
 
 /** Every stored image file an item refers to, main first. */

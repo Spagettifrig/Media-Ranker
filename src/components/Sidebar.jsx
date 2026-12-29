@@ -12,7 +12,10 @@ export default function Sidebar({
   onOpenAccount,
   onOpenFriends,
   friendRequestCount = 0,
+  recapYear = null,
+  onOpenRecap,
   user,
+  sheet = null,
 }) {
   function handleKeyDown(event) {
     const delta = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
@@ -39,7 +42,7 @@ export default function Sidebar({
               role="tab"
               aria-selected={library === item.key}
               tabIndex={library === item.key ? 0 : -1}
-              className={`sidebar__item${library === item.key ? ' is-active' : ''}`}
+              className={`sidebar__item${library === item.key && !sheet ? ' is-active' : ''}`}
               onClick={() => onLibraryChange(item.key)}
               title={`${item.label} (Alt+${index + 1})`}
             >
@@ -54,9 +57,15 @@ export default function Sidebar({
       </ul>
 
       <div className="sidebar__foot">
+        {recapYear ? (
+          <button type="button" className="sidebar__tool sidebar__tool--recap" onClick={onOpenRecap} title={`Your ${recapYear} recap`}>
+            <span className="sidebar__icon" aria-hidden="true"><SparkIcon /></span>
+            <span className="sidebar__label">{recapYear} recap</span>
+          </button>
+        ) : null}
         <button
           type="button"
-          className="sidebar__tool"
+          className={`sidebar__tool${sheet === 'account' ? ' is-active' : ''}`}
           onClick={onOpenAccount}
           title={user ? `Signed in as ${user.email}` : 'Sign in or create an account'}
         >
@@ -71,7 +80,7 @@ export default function Sidebar({
         {user ? (
           <button
             type="button"
-            className="sidebar__tool"
+            className={`sidebar__tool${sheet === 'friends' ? ' is-active' : ''}`}
             onClick={onOpenFriends}
             title="Friends"
           >
@@ -86,7 +95,7 @@ export default function Sidebar({
         ) : null}
         <button
           type="button"
-          className="sidebar__tool"
+          className={`sidebar__tool${sheet === 'settings' ? ' is-active' : ''}`}
           onClick={onOpenSettings}
           title="Settings (?)"
         >
@@ -97,6 +106,15 @@ export default function Sidebar({
         </button>
       </div>
     </nav>
+  );
+}
+
+function SparkIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.2" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M6.6 5.4v5.2L10.8 8 6.6 5.4Z" fill="currentColor" />
+    </svg>
   );
 }
 

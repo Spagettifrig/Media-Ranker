@@ -2,7 +2,7 @@
  * Everything the Stats view draws is derived here, so the charts stay dumb.
  * Nothing is stored: these numbers are always recomputed from the board.
  */
-import { SCORE_BANDS, clampScore, scoreBand } from './score.js';
+import { SCORE_BANDS, clampScore, scoreBand, scoreTextColor } from './score.js';
 
 /** Single hue for charts that show one measure and need no identity colours. */
 export const ACCENT = '#7f9bff';
@@ -119,7 +119,7 @@ export function summarize(items, config) {
     title: item.title,
     hours: item.hoursPlayed,
     score: clampScore(item.overallScore),
-    color: scoreBand(item.overallScore).color,
+    color: scoreTextColor(item.overallScore),
   }));
 
   const genreBreakdown = tagBreakdown(items, config.genres, 'genres');
@@ -131,7 +131,6 @@ export function summarize(items, config) {
     totalHours: timed.length === 0 ? null : totalHours,
     timedCount: timed.length,
     datedCount: dated.length,
-    longest: hoursRanking[0] ?? null,
     best,
     bands,
     categoryAverages,

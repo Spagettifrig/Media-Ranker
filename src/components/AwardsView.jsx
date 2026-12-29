@@ -189,10 +189,10 @@ export default function AwardsView({ config, items, user, libraryKey }) {
 
   if (status === 'signedOut') {
     return (
-      <div className="screen awards">
+      <div className="awards">
         <EmptyPanel
           title="The awards need an account"
-          body={`Sign in from Settings to take part in the ${config.label} awards. Everything else in the app keeps working offline.`}
+          body={`Sign in from the account button in the sidebar to take part in the ${config.label} awards. Everything else in the app keeps working offline.`}
         />
       </div>
     );
@@ -200,7 +200,7 @@ export default function AwardsView({ config, items, user, libraryKey }) {
 
   if (status === 'loading') {
     return (
-      <div className="screen awards">
+      <div className="awards">
         <p className="awards__loading">Checking the season...</p>
       </div>
     );
@@ -208,7 +208,7 @@ export default function AwardsView({ config, items, user, libraryKey }) {
 
   if (status === 'error') {
     return (
-      <div className="screen awards">
+      <div className="awards">
         <EmptyPanel title="Could not reach the awards" body={error} />
         <button type="button" className="btn btn--ghost" onClick={load}>
           Try again
@@ -221,7 +221,7 @@ export default function AwardsView({ config, items, user, libraryKey }) {
   const phase = PHASES[season.phase] ?? PHASES.upcoming;
 
   return (
-    <div className="screen awards">
+    <div className="awards">
       <header className="awards__header">
         <div className="awards__title">
           <span className="awards__crest" aria-hidden="true">

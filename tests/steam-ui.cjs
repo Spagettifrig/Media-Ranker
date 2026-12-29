@@ -38,7 +38,8 @@ async function screenshot(filename) {
   const errors = [];
   win.webContents.on('console-message', (_event, level, message) => { if (level === 3) errors.push(message); });
   await win.loadFile(path.join(__dirname, '../dist/index.html'));
-  await click('Import games');
+  await click('+ Add');
+  await click('Import Steam, PlayStation or Xbox library');
   await until(`document.body.innerText.includes('Import all from Fixture Player')`);
   const startShot = path.join(temp, 'steam-start.png');
   await screenshot(startShot);
@@ -87,7 +88,8 @@ async function screenshot(filename) {
   assert.equal(saved.libraries.games.find((game) => game.steamAppId === '570').unrated, false);
   assert.equal(saved.libraries.games.find((game) => game.steamAppId === '570').rank, 3);
   await run(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}))`);
-  await click('Import games');
+  await click('+ Add');
+  await click('Import Steam, PlayStation or Xbox library');
   await profile('fixture-user');
   await click('Choose games first');
   await until(`document.body.innerText.includes('2 already in your library')`);
@@ -105,7 +107,8 @@ async function screenshot(filename) {
   // One-step import from the account detected on this PC: adds the rest, refreshes Steam playtime only.
   await run(`document.querySelector('[aria-label="Close Steam import"]').click()`);
   await run('window.__steamTest.importDelay = 0; window.__steamTest.bumpDota()');
-  await click('Import games');
+  await click('+ Add');
+  await click('Import Steam, PlayStation or Xbox library');
   await click('Import all from Fixture Player');
   await until(`document.body.innerText.includes('games added to Unrated.')`);
   assert.ok((await run('document.body.innerText')).includes('Playtime updated for 1 game already in your library.'));

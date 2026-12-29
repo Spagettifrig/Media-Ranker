@@ -57,6 +57,19 @@ export function scoreBand(value) {
   return SCORE_BANDS.find((band) => n >= band.min && n <= band.max) ?? SCORE_BANDS[SCORE_BANDS.length - 1];
 }
 
+/**
+ * The same band, as a colour that can be *read* on the app's surfaces.
+ *
+ * The fills are picked to sit behind a number (badge) or fill a bar. As text
+ * or a small dot on a panel some of them vanish: black and dark red on the
+ * dark themes, yellow and amber on the light one. Each theme therefore
+ * carries its own legible version of every band - see `--score-text-*` in
+ * styles.css.
+ */
+export function scoreTextColor(value) {
+  return `var(--score-text-${scoreBand(value).name.toLowerCase().replace(' ', '-')})`;
+}
+
 /** Convenience: just the fill colour for a score. */
 export function scoreColor(value) {
   return scoreBand(value).color;

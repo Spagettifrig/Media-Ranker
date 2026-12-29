@@ -164,9 +164,78 @@ async function detectAccounts(options) {
   return (await findSteam(options))?.accounts ?? [];
 }
 
+/** The key names an appinfo file refers to by number: a run of zero-terminated strings. */
+function readStrings(buffer, at, count) {
+  const strings = [];
+  for (let n = count; n > 0 && at < buffer.length; n--) {
+    const end = buffer.indexOf(0, at);
+    if (end < 0) break;
+    strings.push(buffer.toString('utf8', at, end));
+    at = end + 1;
+  }
+  return strings;
+}
+
+/** One binary KeyValues tree. `strings` is the file's key table, or null where keys are written inline. */
+function readBinaryKv(buffer, at, strings, depth = 0) {
+  if (depth > 32) throw new Error('too deep');
+  const cstring = (from) => {
+    const end = buffer.indexOf(0, from);
+    if (end < 0) throw new Error('truncated');
+    return [buffer.toString('utf8', from, end), end + 1];
+  };
+  const node = {};
+  for (;;) {
+    if (at >= buffer.length) throw new Error('truncated');
+    const type = buffer[at++];
+    if (type === 8) return [node, at];
+    let key;
+    if (strings) { key = strings[buffer.readUInt32LE(at)]; at += 4; } else [key, at] = cstring(at);
+    let value;
+    if (type === 0) [value, at] = readBinaryKv(buffer, at, strings, depth + 1);
+    else if (type === 1) [value, at] = cstring(at);
+    else if (type === 2 || type === 4 || type === 6) { value = buffer.readInt32LE(at); at += 4; }
+    else if (type === 3) { value = buffer.readFloatLE(at); at += 4; }
+    else if (type === 7 || type === 10) { value = null; at += 8; }
+    else throw new Error('unknown type');
+    node[key] = value;
+  }
+}
+
+function addApp(apps, buffer, appId, at, strings) {
+  try {
+    const [data] = readBinaryKv(buffer, at, strings);
+    const common = data?.appinfo?.common;
+    if (typeof common?.name === 'string') apps.set(String(appId), { name: common.name, type: String(common.type ?? '').toLowerCase() });
+  } catch { /* skip one unreadable entry */ }
+}
+
 /**
- * Names and types from the Steam client's appinfo.vdf cache (binary KeyValues,
- * format 28 or 29). Returns Map(appId → { name, type }); unknown formats yield an empty map.
+ * One of the 256 files Steam has kept its catalogue in since late 2026
+ * (appcache/appinfo/appinfo_XX.vdf, format 42): a 44-byte header, 80 bytes per
+ * app (id, offset, size, ...), the key names, then the data. Each app's data is
+ * a 20-byte SHA-1 followed by binary KeyValues.
+ */
+function parseAppInfoShard(buffer, apps = new Map()) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 44 || buffer.readUInt32LE(0) !== 0x0756442a) return apps;
+  const count = buffer.readUInt32LE(16);
+  const indexSize = buffer.readUInt32LE(20);
+  if (count === 0 || indexSize < count * 12) return apps;
+  const row = indexSize / count;
+  const stringsAt = 44 + indexSize;
+  const dataAt = stringsAt + buffer.readUInt32LE(28);
+  if (!Number.isInteger(row) || dataAt > buffer.length) return apps;
+  const strings = readStrings(buffer.subarray(0, dataAt), stringsAt, buffer.readUInt32LE(24));
+  for (let i = 0; i < count; i++) {
+    const at = 44 + i * row;
+    addApp(apps, buffer, buffer.readUInt32LE(at), dataAt + buffer.readUInt32LE(at + 4) + 20, strings);
+  }
+  return apps;
+}
+
+/**
+ * Names and types from the older single appinfo.vdf (binary KeyValues, format
+ * 28 or 29). Returns Map(appId → { name, type }); unknown formats yield an empty map.
  */
 function parseAppInfo(buffer) {
   const apps = new Map();
@@ -178,55 +247,29 @@ function parseAppInfo(buffer) {
   if (magic === 0x07564429) {
     const offset = Number(buffer.readBigInt64LE(8));
     p = 16;
-    if (offset <= 0 || offset >= buffer.length) return apps;
-    strings = [];
-    let q = offset + 4;
-    for (let n = buffer.readUInt32LE(offset); n > 0 && q < buffer.length; n--) {
-      const end = buffer.indexOf(0, q);
-      if (end < 0) break;
-      strings.push(buffer.toString('utf8', q, end));
-      q = end + 1;
-    }
+    if (offset <= 0 || offset + 4 > buffer.length) return apps;
+    strings = readStrings(buffer, offset + 4, buffer.readUInt32LE(offset));
   }
-  const cstring = (at) => {
-    const end = buffer.indexOf(0, at);
-    if (end < 0) throw new Error('truncated');
-    return [buffer.toString('utf8', at, end), end + 1];
-  };
-  const readKv = (at, depth = 0) => {
-    if (depth > 32) throw new Error('too deep');
-    const node = {};
-    for (;;) {
-      const type = buffer[at++];
-      if (type === 8) return [node, at];
-      let key;
-      if (strings) { key = strings[buffer.readUInt32LE(at)]; at += 4; } else [key, at] = cstring(at);
-      let value;
-      if (type === 0) [value, at] = readKv(at, depth + 1);
-      else if (type === 1) [value, at] = cstring(at);
-      else if (type === 2 || type === 4 || type === 6) { value = buffer.readInt32LE(at); at += 4; }
-      else if (type === 3) { value = buffer.readFloatLE(at); at += 4; }
-      else if (type === 7 || type === 10) { value = null; at += 8; }
-      else throw new Error('unknown type');
-      node[key] = value;
-    }
-  };
-  try {
-    while (p + 8 <= buffer.length) {
-      const appId = buffer.readUInt32LE(p);
-      if (appId === 0) break;
-      const size = buffer.readUInt32LE(p + 4);
-      const start = p + 8;
-      // infoState, lastUpdated, picsToken, sha1, changeNumber, binary sha1: 60 bytes before the KeyValues.
-      try {
-        const [data] = readKv(start + 60);
-        const common = data?.appinfo?.common;
-        if (typeof common?.name === 'string') apps.set(String(appId), { name: common.name, type: String(common.type ?? '').toLowerCase() });
-      } catch { /* skip one unreadable entry */ }
-      p = start + size;
-    }
-  } catch { /* keep what was read */ }
+  while (p + 8 <= buffer.length) {
+    const appId = buffer.readUInt32LE(p);
+    if (appId === 0) break;
+    // infoState, lastUpdated, picsToken, sha1, changeNumber, binary sha1: 60 bytes before the KeyValues.
+    addApp(apps, buffer, appId, p + 68, strings);
+    p += 8 + buffer.readUInt32LE(p + 4);
+  }
   return apps;
+}
+
+/** Steam's app catalogue in whichever form this client writes it: the newer folder first, then the single file. */
+async function readAppCatalogue(folder, { readFile, readdir }) {
+  const shards = path.join(folder, 'appcache', 'appinfo');
+  const names = (await readdir(shards).catch(() => [])).map(String).filter((name) => /^appinfo_[0-9a-f]{2}\.vdf$/i.test(name));
+  const apps = new Map();
+  for (const buffer of await Promise.all(names.map((name) => readFile(path.join(shards, name)).catch(() => null)))) {
+    parseAppInfoShard(buffer, apps);
+  }
+  if (apps.size) return apps;
+  return parseAppInfo(await readFile(path.join(folder, 'appcache', 'appinfo.vdf')).catch(() => null));
 }
 
 const STEAM_ID_BASE = 76561197960265728n;
@@ -241,8 +284,8 @@ async function readLocalLibrary(steamId, { steamPath = registrySteamPath, readFi
   const steam = await findSteam({ steamPath, readFile });
   if (!steam?.accounts.some((account) => account.steamId === steamId)) throw new Error('That Steam account is not signed in on this PC.');
   const accountId = String(BigInt(steamId) - STEAM_ID_BASE);
-  const info = parseAppInfo(await readFile(path.join(steam.folder, 'appcache', 'appinfo.vdf')).catch(() => null));
-  if (!info.size) throw new Error('Could not read the game list from Steam on this PC. Open Steam once, then try again.');
+  const info = await readAppCatalogue(steam.folder, { readFile, readdir });
+  if (!info.size) throw new Error('Could not read the game list from Steam on this PC. Open Steam once, then try again. If it keeps happening, Steam has changed its files and Game Ranker needs an update.');
   let played = {};
   try {
     const config = parseVdf(await readFile(path.join(steam.folder, 'userdata', accountId, 'config', 'localconfig.vdf'), 'utf8'));
@@ -313,5 +356,5 @@ function createImporter({ matchGames, download, fetcher = fetch }) {
 
 module.exports = {
   parseProfile, normalizeLibrary, fetchLibrary, createImporter, parseVdf, parseLoginUsers, detectAccounts,
-  parseAppInfo, readLocalLibrary,
+  parseAppInfo, parseAppInfoShard, readLocalLibrary,
 };

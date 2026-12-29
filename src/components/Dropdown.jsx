@@ -66,27 +66,40 @@ export default function Dropdown({ label, value, options, onChange, ariaLabel, w
       if (menuRef.current?.contains(event.target) || triggerRef.current?.contains(event.target)) return;
       close();
     }
+    // Scrolling the page moves the trigger away; scrolling the list itself is just reading it.
+    function onScroll(event) {
+      if (!menuRef.current?.contains(event.target)) close();
+    }
     window.addEventListener('pointerdown', onPointerDown, true);
     window.addEventListener('resize', close);
     window.addEventListener('blur', close);
-    document.addEventListener('scroll', close, true);
+    document.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('resize', close);
       window.removeEventListener('blur', close);
-      document.removeEventListener('scroll', close, true);
+      document.removeEventListener('scroll', onScroll, true);
     };
   }, [open, close]);
+
+  const reveal = (index) => menuRef.current?.children[index]?.scrollIntoView({ block: 'nearest' });
 
   useEffect(() => {
     if (open) menuRef.current?.focus({ preventScroll: true });
   }, [open]);
+
+  // A long list opens at the current choice, once it has its final height.
+  useEffect(() => {
+    if (open && pos) reveal(activeIndex);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, pos]);
 
   function moveActive(delta) {
     if (selectableIndexes.length === 0) return;
     const at = selectableIndexes.indexOf(activeIndex);
     const nextAt = at === -1 ? 0 : (at + delta + selectableIndexes.length) % selectableIndexes.length;
     setActiveIndex(selectableIndexes[nextAt]);
+    reveal(selectableIndexes[nextAt]);
   }
 
   function commit(index) {

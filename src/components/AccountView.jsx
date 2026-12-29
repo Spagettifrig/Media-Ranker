@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import CloseButton from './CloseButton.jsx';
 import { CoffeeIcon } from './SupporterMark.jsx';
 import { SUPPORT_CONFIGURED, openSupportPage } from '../lib/support.js';
 
@@ -38,12 +39,10 @@ export default function AccountView({
 
   return createPortal(
     <div className="overlay" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1} ref={ref}>
+      <div className="sheet sheet--tab" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1} ref={ref}>
         <header className="sheet__head">
           <h2>Account</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="settings__body">
@@ -101,9 +100,6 @@ function UsernameRow({ profile, onUsernameChange }) {
     <div className="settings__row">
       <div>
         <p className="settings__row-title">Username</p>
-        <p className="settings__row-desc">
-          How friends find you. Lowercase letters, numbers and underscores, 3–24 characters.
-        </p>
         {message ? (
           <p className={`field__hint${message.kind === 'error' ? ' field__hint--error' : ''}`}>
             {message.text}
@@ -218,10 +214,6 @@ function AccountBody({
         <div className="settings__row">
           <div>
             <p className="settings__row-title">Signed in as {user.email}</p>
-            <p className="settings__row-desc">
-              Your rankings sync to your account. Signing out returns to fully local
-              mode — nothing already on this device is deleted.
-            </p>
           </div>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onSignOut}>
             Sign out
@@ -235,11 +227,6 @@ function AccountBody({
         <div className="settings__row">
           <div>
             <p className="settings__row-title">Default review visibility</p>
-            <p className="settings__row-desc">
-              Whether a new review is visible to other users by default. Any single
-              review can still be overridden from its own page — see it there as
-              Inherit / Public / Private.
-            </p>
           </div>
           <div className="segmented" role="radiogroup" aria-label="Default review visibility">
             <button
@@ -268,11 +255,6 @@ function AccountBody({
 
   return (
     <section className="settings__section">
-      <p className="settings__row-desc">
-        Sign in to sync your rankings across devices. Staying signed out keeps the app
-        exactly as it works today — fully offline, nothing sent anywhere.
-      </p>
-
       <div className="settings__creds">
         <label className="field">
           <span className="field__label">Email</span>

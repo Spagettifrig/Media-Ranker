@@ -33,6 +33,21 @@ export function appendSteamEntries(items, entries) {
   return withRanks(next);
 }
 
+/** Movies and shows from a watch history, each into its own library. Same recheck as above. */
+export function appendWatchedEntries(libraryKey, items, entries) {
+  const next = [...items];
+  for (const entry of entries) {
+    if (entry.library !== libraryKey || steamDuplicate(entry, next)?.kind === 'exact') continue;
+    const { genres, modes } = libraryConfig(libraryKey).catalog.tags(entry);
+    next.push(createItem(libraryKey, {
+      title: entry.title, mainImage: entry.file, genres, modes, hoursPlayed: entry.hours,
+      provider: entry.provider, providerId: entry.remoteId, coverImageUrl: entry.imageUrl,
+      releaseYear: entry.year, firstPlayed: entry.watched, unrated: true,
+    }));
+  }
+  return withRanks(next);
+}
+
 const importKey = (game) => (game.store ? `${game.store}:${game.storeId}` : `steam:${game.steamAppId}`);
 const itemKeys = (item) => [
   item.steamAppId ? `steam:${item.steamAppId}` : null,

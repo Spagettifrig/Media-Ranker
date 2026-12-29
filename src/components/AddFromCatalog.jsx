@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CloseButton from './CloseButton.jsx';
 import { createPortal } from 'react-dom';
 
 const DEBOUNCE_MS = 350;
@@ -224,9 +225,7 @@ export default function AddFromCatalog({ config, libraryKey, onAdd, onClose, onO
       >
         <header className="sheet__head">
           <h2>Add {config.item}</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="catalog__search">

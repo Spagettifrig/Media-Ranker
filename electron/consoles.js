@@ -14,7 +14,8 @@ const XBOX_AUTHORIZE = `https://login.live.com/oauth20_authorize.srf?${new URLSe
   client_id: '000000004C12AE6F', redirect_uri: XBOX_REDIRECT, response_type: 'token',
   scope: 'service::user.auth.xboxlive.com::MBI_SSL', display: 'touch',
 })}`;
-const PSN_SIGN_IN = 'https://my.playstation.com/';
+// Sony's own sign-in form. my.playstation.com now lands on the shop front, signed out, with no form in sight.
+const PSN_SIGN_IN = `https://web.np.playstation.com/api/session/v1/signin?${new URLSearchParams({ redirect_uri: 'https://www.playstation.com/' })}`;
 const NPSSO = /^[A-Za-z0-9]{64}$/;
 const STORE_ID = /^[A-Za-z0-9_.-]{1,40}$/;
 const SIGN_IN_TIMEOUT = 10 * 60 * 1000;
