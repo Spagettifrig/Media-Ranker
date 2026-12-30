@@ -44,6 +44,11 @@ contextBridge.exposeInMainWorld('api', {
    */
   saveExport: (payload) => ipcRenderer.invoke('export:save', payload),
 
+  /** Songs for the year recap, copied in from the user's own files. */
+  pickSong: () => ipcRenderer.invoke('songs:pick'),
+  readSong: (file) => ipcRenderer.invoke('songs:read', file),
+  removeSong: (file) => ipcRenderer.invoke('songs:remove', file),
+
   /** Open a saved file's folder in the OS file manager. */
   showItemInFolder: (filePath) => ipcRenderer.invoke('shell:showItem', filePath),
 
@@ -59,9 +64,18 @@ contextBridge.exposeInMainWorld('api', {
    * Resolves to { supported, provider, ready, missing }.
    */
   catalogStatus: (libraryKey) => ipcRenderer.invoke('catalog:status', libraryKey),
-  previewSteam: (profile, key) => ipcRenderer.invoke('steam:preview', profile, key),
+  /** Steam accounts signed in on this PC, read from the local Steam install. */
+  steamAccounts: () => ipcRenderer.invoke('steam:accounts'),
+  previewSteam: (profile, key, local) => ipcRenderer.invoke('steam:preview', profile, key, local),
   matchSteam: (sessionId, ids) => ipcRenderer.invoke('steam:match', sessionId, ids),
   importSteam: (sessionId, ids) => ipcRenderer.invoke('steam:import', sessionId, ids),
+  /** 'psn' | 'xbox'. Opens the platform's sign-in window; resolves to { ok, sessionId, games } or { ok: false, error }. */
+  loadConsoleLibrary: (store, npsso) => ipcRenderer.invoke('consoles:load', store, npsso),
+  importConsoleGames: (sessionId, ids) => ipcRenderer.invoke('consoles:import', sessionId, ids),
+  /** Pick and read a watch-history file. Resolves to { ok, sessionId, source, titles }, { ok: false, error }, or null if cancelled. */
+  pickWatchHistory: () => ipcRenderer.invoke('watched:pick'),
+  matchWatched: (sessionId, keys) => ipcRenderer.invoke('watched:match', sessionId, keys),
+  importWatched: (sessionId, keys) => ipcRenderer.invoke('watched:import', sessionId, keys),
 
   /**
    * Search the library's online catalog. Resolves to { ok, results } or
@@ -110,6 +124,9 @@ contextBridge.exposeInMainWorld('api', {
   /** Sign in to an existing account. Resolves to { ok, user } or { ok: false, error }. */
   signIn: (email, password) => ipcRenderer.invoke('auth:signIn', { email, password }),
 
+  /** Email a link for choosing a new password. Resolves to { ok } or { ok: false, error }. */
+  requestPasswordReset: (email) => ipcRenderer.invoke('auth:requestPasswordReset', email),
+
   /** Sign out. Purely a cloud session change - local data is never touched. */
   signOut: () => ipcRenderer.invoke('auth:signOut'),
 
@@ -146,6 +163,11 @@ contextBridge.exposeInMainWorld('api', {
 
   /** Your own reviews from the cloud, covers already downloaded. For rebuilding a library on a new machine. */
   pullLibrary: () => ipcRenderer.invoke('sync:pullLibrary'),
+
+  /** Your unrated and "play next" titles. Private to you, unlike reviews. */
+  pullUnrated: (have) => ipcRenderer.invoke('sync:pullUnrated', have),
+  pushUnrated: (entries) => ipcRenderer.invoke('sync:pushUnrated', entries),
+  removeUnrated: (ids) => ipcRenderer.invoke('sync:removeUnrated', ids),
 
   /** Other users' reviews of one catalog item. Resolves to { ok, reviews } or { ok: false, error }. */
   fetchPublicReviews: (provider, providerId) =>

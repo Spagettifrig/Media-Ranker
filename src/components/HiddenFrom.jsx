@@ -78,10 +78,8 @@ export default function HiddenFrom({ item }) {
       <div className="settings__row">
         <div>
           <p className="settings__row-title">Hidden from</p>
-          <p className="settings__row-desc">
-            {count === 0
-              ? 'Everyone who can see your reviews can see this one.'
-              : `${count} ${count === 1 ? 'person' : 'people'} can't see this title at all — it doesn't appear on your board for them, and nor does your score.`}
+          <p className="field__hint">
+            {count === 0 ? 'Nobody' : `${count} ${count === 1 ? 'person' : 'people'}`}
           </p>
         </div>
         <button

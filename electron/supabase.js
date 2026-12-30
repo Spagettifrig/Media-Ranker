@@ -1,65 +1,9 @@
 'use strict';
 
-const path = require('node:path');
-const fsp = require('node:fs/promises');
-const { app } = require('electron');
 const { createClient } = require('@supabase/supabase-js');
 const { SUPABASE_URL, SUPABASE_ANON_KEY } = require('./supabase-config.js');
-
-/* ------------------------------------------------------------------ *
- * Session storage.
- *
- * Kept in its own file (auth.json) with its own write queue, separate from
- * data.json entirely: a slow library-data write must never delay a token
- * refresh, and session tokens must never get swept into the library file's
- * autosave/backup behaviour.
- * ------------------------------------------------------------------ */
-const authFile = path.join(app.getPath('userData'), 'auth.json');
-const authTmpFile = path.join(app.getPath('userData'), 'auth.json.tmp');
-
-let store = null; // in-memory cache, loaded once; avoids read-modify-write races
-let authWriteChain = Promise.resolve();
-
-async function loadStore() {
-  if (store) return store;
-  try {
-    store = JSON.parse(await fsp.readFile(authFile, 'utf8'));
-  } catch {
-    store = {};
-  }
-  return store;
-}
-
-function persistStore() {
-  const snapshot = JSON.stringify(store);
-  authWriteChain = authWriteChain
-    .then(async () => {
-      await fsp.writeFile(authTmpFile, snapshot, 'utf8');
-      await fsp.rename(authTmpFile, authFile);
-    })
-    .catch((err) => {
-      console.error('[game-ranker] failed to persist auth session:', err);
-    });
-  return authWriteChain;
-}
-
-/** Supabase's async storage interface, backed by auth.json - there is no `window.localStorage` in the main process. */
-const fileStorageAdapter = {
-  async getItem(key) {
-    const current = await loadStore();
-    return current[key] ?? null;
-  },
-  async setItem(key, value) {
-    const current = await loadStore();
-    current[key] = value;
-    await persistStore();
-  },
-  async removeItem(key) {
-    const current = await loadStore();
-    delete current[key];
-    await persistStore();
-  },
-};
+// Swapped for a localStorage-backed one in the web build (see vite.web.config.mjs).
+const { storage, pendingWrites } = require('./auth-storage.js');
 
 /* ------------------------------------------------------------------ *
  * Client
@@ -73,7 +17,7 @@ function getClient() {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
-        storage: fileStorageAdapter,
+        storage,
       },
     });
   }
@@ -437,6 +381,35 @@ async function signOut() {
   }
 }
 
+/**
+ * Emails a link that opens the website on its "new password" form. The website
+ * passes its own address; the desktop app has none to give, and the link then
+ * goes to the project's Site URL.
+ */
+async function requestPasswordReset(email, redirectTo) {
+  try {
+    const { error } = await getClient().auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : undefined);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/** The other half: `tokens` came in with that link, and leave the user signed in. */
+async function setNewPassword(tokens, password) {
+  try {
+    const { auth } = getClient();
+    const opened = await auth.setSession(tokens);
+    if (opened.error) return { ok: false, error: 'This link has expired. Ask for a new one.' };
+    const { error } = await auth.updateUser({ password });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, user: toPublicUser(opened.data.session) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 async function getSession() {
   try {
     const { data } = await getClient().auth.getSession();
@@ -450,11 +423,6 @@ async function getSession() {
 function onAuthStateChange(callback) {
   const { data } = getClient().auth.onAuthStateChange(callback);
   return () => data?.subscription?.unsubscribe();
-}
-
-/** The in-flight (or already-settled) auth-file write, so shutdown can wait on it. */
-function pendingWrites() {
-  return authWriteChain;
 }
 
 /* ------------------------------------------------------------------ *
@@ -611,6 +579,72 @@ async function pushReviews(libraryKey, items) {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * Unrated and "play next" titles: private, in their own table. See
+ * supabase/unrated.sql for why they are not reviews without a score.
+ * ------------------------------------------------------------------ */
+async function asUser(task) {
+  try {
+    const session = await getSession();
+    const userId = session?.user?.id;
+    if (!userId) return { ok: false, error: 'Not signed in.' };
+    return { ok: true, ...(await task(userId)) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/** Supabase answers with at most 1000 rows at a time, and a Steam library can be bigger. */
+const PULL_PAGE = 1000;
+
+/** Every row including removed ones, which carry the removal to other devices. */
+async function fetchUnrated() {
+  return asUser(async (userId) => {
+    const rows = [];
+    for (;;) {
+      const { data, error } = await getClient()
+        .from('unrated_items')
+        .select('id, library_key, item, deleted_at')
+        .eq('user_id', userId)
+        .order('id')
+        .range(rows.length, rows.length + PULL_PAGE - 1);
+      if (error) throw new Error(error.message);
+      rows.push(...data.map((row) => ({ id: row.id, libraryKey: row.library_key, item: row.item ?? {}, deletedAt: row.deleted_at })));
+      if (data.length < PULL_PAGE) return { rows };
+    }
+  });
+}
+
+async function pushUnrated(entries) {
+  return asUser(async (userId) => {
+    const rows = (entries ?? []).map(({ libraryKey, item }) => {
+      const { mainImage, galleryImages, rank, overallScore, unrated, ...rest } = item;
+      return {
+        user_id: userId, id: item.id, library_key: libraryKey, item: rest,
+        updated_at: item.updatedAt ?? new Date().toISOString(), deleted_at: null,
+      };
+    });
+    for (let i = 0; i < rows.length; i += PUSH_CHUNK) {
+      const { error } = await getClient().from('unrated_items').upsert(rows.slice(i, i + PUSH_CHUNK), { onConflict: 'user_id,id' });
+      if (error) throw new Error(error.message);
+    }
+    return {};
+  });
+}
+
+async function removeUnrated(ids) {
+  return asUser(async (userId) => {
+    const now = new Date().toISOString();
+    for (let i = 0; i < (ids ?? []).length; i += PUSH_CHUNK) {
+      const { error } = await getClient().from('unrated_items')
+        .update({ item: {}, deleted_at: now, updated_at: now })
+        .eq('user_id', userId).in('id', ids.slice(i, i + PUSH_CHUNK));
+      if (error) throw new Error(error.message);
+    }
+    return {};
+  });
 }
 
 /** Soft delete - matches the `deleted_at is null` clause every read query relies on. */
@@ -793,6 +827,8 @@ module.exports = {
   signUp,
   signIn,
   signOut,
+  requestPasswordReset,
+  setNewPassword,
   getSession,
   onAuthStateChange,
   toPublicUser,
@@ -813,6 +849,9 @@ module.exports = {
   pushReviews,
   deleteReview,
   fetchMyReviews,
+  fetchUnrated,
+  pushUnrated,
+  removeUnrated,
   fetchPublicReviews,
   fetchProfileReviews,
 };

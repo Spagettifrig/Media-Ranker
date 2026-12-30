@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import ScoreBadge from './ScoreBadge.jsx';
 import { TrophyIcon } from './TrophyBadge.jsx';
 import {
-  PHASES,
   activeRound,
   clockOffset,
   formatCountdown,
@@ -28,7 +27,7 @@ import {
  * the voter has played anyway; anything unowned falls back to a plain tile
  * rather than punching a hole in the policy for a picture.
  */
-export default function AwardsView({ config, items, user, libraryKey }) {
+export default function AwardsView({ config, items, user, libraryKey, onSignIn }) {
   const [season, setSeason] = useState(null);
   const [ballots, setBallots] = useState({});
   const [shortlist, setShortlist] = useState({});
@@ -189,10 +188,10 @@ export default function AwardsView({ config, items, user, libraryKey }) {
 
   if (status === 'signedOut') {
     return (
-      <div className="screen awards">
+      <div className="awards">
         <EmptyPanel
           title="The awards need an account"
-          body={`Sign in from Settings to take part in the ${config.label} awards. Everything else in the app keeps working offline.`}
+          action={<button type="button" className="btn btn--primary" onClick={onSignIn}>Sign in</button>}
         />
       </div>
     );
@@ -200,7 +199,7 @@ export default function AwardsView({ config, items, user, libraryKey }) {
 
   if (status === 'loading') {
     return (
-      <div className="screen awards">
+      <div className="awards">
         <p className="awards__loading">Checking the season...</p>
       </div>
     );
@@ -208,7 +207,7 @@ export default function AwardsView({ config, items, user, libraryKey }) {
 
   if (status === 'error') {
     return (
-      <div className="screen awards">
+      <div className="awards">
         <EmptyPanel title="Could not reach the awards" body={error} />
         <button type="button" className="btn btn--ghost" onClick={load}>
           Try again
@@ -218,10 +217,9 @@ export default function AwardsView({ config, items, user, libraryKey }) {
   }
 
   const deadline = nextDeadline(season);
-  const phase = PHASES[season.phase] ?? PHASES.upcoming;
 
   return (
-    <div className="screen awards">
+    <div className="awards">
       <header className="awards__header">
         <div className="awards__title">
           <span className="awards__crest" aria-hidden="true">
@@ -231,7 +229,6 @@ export default function AwardsView({ config, items, user, libraryKey }) {
             <h2>
               The {season.year} {config.label} Awards
             </h2>
-            <p className="awards__blurb">{phase.blurb}</p>
           </div>
         </div>
 
@@ -256,14 +253,13 @@ export default function AwardsView({ config, items, user, libraryKey }) {
       {season.phase === 'shortlisting' ? (
         <EmptyPanel
           title="Nominations are closed"
-          body="The nominees are being counted. They appear here the moment voting opens - nobody can see the tally before then, including whoever runs this."
         />
       ) : null}
 
       {season.phase === 'sealed' ? (
         <EmptyPanel
           title="The results are sealed"
-          body={`Voting is over. The ceremony starts on its own at ${formatMoment(season.resultsPublishedAt)} - one category at a time.`}
+          body={`Ceremony: ${formatMoment(season.resultsPublishedAt)}`}
         />
       ) : null}
 
@@ -306,7 +302,6 @@ export default function AwardsView({ config, items, user, libraryKey }) {
       {season.phase === 'upcoming' ? (
         <EmptyPanel
           title={`Nominations open ${formatMoment(season.nominationsOpenAt)}`}
-          body={`Anything you log a ${config.date.label.toLowerCase()} date of ${season.year} for is in the running. Keep ranking.`}
         />
       ) : null}
 
@@ -401,7 +396,6 @@ function CategoryCard({
       <header className="award__head">
         <div>
           <h3 className="award__name">{category.label}</h3>
-          {category.blurb ? <p className="award__blurb">{category.blurb}</p> : null}
         </div>
         {ballot ? (
           <span className="award__chosen">
@@ -643,9 +637,6 @@ function HallOfFame({ history, config, coversById }) {
           </ul>
         </div>
       ))}
-      <p className="hall__note">
-        Community Choice winners. Every win also shows as a trophy on the {config.item} itself.
-      </p>
     </section>
   );
 }
@@ -665,11 +656,12 @@ function Cover({ title, file, size = 'sm' }) {
   );
 }
 
-function EmptyPanel({ title, body }) {
+function EmptyPanel({ title, body, action }) {
   return (
     <div className="awards__panel">
       <h3>{title}</h3>
-      <p>{body}</p>
+      {body ? <p>{body}</p> : null}
+      {action ?? null}
     </div>
   );
 }

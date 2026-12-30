@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import BinIcon from './BinIcon.jsx';
 import CommunityReviews from './CommunityReviews.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
+import DateField from './DateField.jsx';
 import HiddenFrom from './HiddenFrom.jsx';
 import ScoreSlider from './ScoreSlider.jsx';
 import SaveIndicator from './SaveIndicator.jsx';
-import TagChips from './TagChips.jsx';
+import TagChips, { TagList } from './TagChips.jsx';
 import TrophyBadge from './TrophyBadge.jsx';
 import { isGoldScore, ordinal } from '../lib/score.js';
 import { allImagesOf } from '../lib/model.js';
 import { trophiesFor, trophyTitle } from '../lib/awards.js';
-import { hasPlatforms, platformGroups } from '../lib/media.js';
-import { formatDate, formatHours } from '../lib/stats.js';
+import { hasPlatforms, platformGroups, platformLabels } from '../lib/media.js';
+import { formatDate } from '../lib/stats.js';
 
 const VISIBILITY_OPTIONS = [
-  { value: 'inherit', label: 'Inherit' },
+  { value: 'inherit', label: 'Default' },
   { value: 'public', label: 'Public' },
   { value: 'private', label: 'Private' },
 ];
@@ -218,7 +220,7 @@ export default function DetailView({
         </button>
 
         <div className="detail__identity">
-          <span className="detail__rank">{item.unrated ? 'Unrated' : ordinal(position)}</span>
+          <span className="detail__rank">{item.planned ? config.next.label : item.unrated ? 'Unrated' : ordinal(position)}</span>
           <input
             className="detail__title"
             value={item.title}
@@ -289,7 +291,6 @@ export default function DetailView({
               </>
             ) : null}
 
-            {isMain && images.length > 1 ? <span className="stage__badge">Main image</span> : null}
           </div>
 
           {images.length > 0 ? (
@@ -321,25 +322,107 @@ export default function DetailView({
               </div>
 
               <div className="stage__buttons">
+                {isMain ? null : (
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => onMakeMain(currentFile)}>
+                    Set as main
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => onMakeMain(currentFile)}
-                  disabled={isMain || !currentFile}
-                >
-                  Set as main
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--danger-ghost btn--sm"
+                  className="btn btn--danger-ghost btn--sm btn--icon"
                   onClick={handleRemoveImage}
                   disabled={!currentFile}
+                  aria-label="Remove image"
+                  title="Remove image"
                 >
-                  Remove image
+                  <BinIcon />
                 </button>
               </div>
             </div>
           ) : null}
+        </section>
+
+        <section className="scores" aria-label="Scores">
+          {item.unrated ? (
+            <div className="unrated-notice">
+              <h3>Unrated — your scores are a draft</h3>
+              <button className="btn btn--primary" disabled={enabledCount === 0} onClick={onFinishRating}>Finish rating</button>
+            </div>
+          ) : <ScoreSlider
+            label="Overall Score"
+            value={item.overallScore}
+            variant="overall"
+            readOnly
+            hint={
+              enabledCount < categories.length
+                ? `Average of ${enabledCount} of ${categories.length} categories`
+                : undefined
+            }
+          />}
+
+          <div className="scores__grid">
+            {categories.map((category, i) => (
+              <ScoreSlider
+                key={category.key}
+                label={category.label}
+                value={item.categoryScores[category.key]}
+                active={i === activeCategory}
+                pending={i === activeCategory ? entry : ''}
+                notApplicable={disabledCategories.includes(category.key)}
+                onChange={(value) => onScoreChange(category.key, value)}
+                onFocus={() => setActiveCategory(i)}
+                onToggleApplicable={() => onToggleCategoryApplicable(category.key)}
+              />
+            ))}
+          </div>
+        </section>
+
+        <section className="notes" aria-label="Notes">
+          {config.descriptionFields.map((field) => (
+            <label key={field.key} className={`note note--${field.key === 'overall' ? 'overall' : 'category'}`}>
+              <span className="note__label">{field.label}</span>
+              <NoteInput
+                key={item.id}
+                value={item.descriptions[field.key] ?? ''}
+                placeholder={field.placeholder}
+                onChange={(value) => onDescriptionChange(field.key, value)}
+              />
+            </label>
+          ))}
+        </section>
+
+        <section className="playlog" aria-label="Log">
+          <label className="field">
+            <span className="field__label">{config.hours.label}</span>
+            <div className="field__control">
+              <input
+                className="field__input"
+                type="number"
+                min="0"
+                step="0.5"
+                inputMode="decimal"
+                value={hoursText}
+                onChange={handleHoursInput}
+                onBlur={handleHoursBlur}
+                placeholder="0"
+              />
+              <span className="field__unit">{config.hours.unit}</span>
+            </div>
+          </label>
+
+          <div className="field">
+            <span className="field__label">{config.date.label}</span>
+            <div className="field__control field__control--date">
+              <DateField value={item.firstPlayed} onChange={onFirstPlayedChange} label={config.date.label} />
+            </div>
+          </div>
+
+          <div className="field">
+            <span className="field__label">Added to board</span>
+            <span className="field__static">
+              {item.addedAt ? formatDate(item.addedAt.slice(0, 10)) : 'Unknown'}
+            </span>
+          </div>
         </section>
 
         <section className="tagging" aria-label="Tags">
@@ -362,25 +445,13 @@ export default function DetailView({
             />
           </div>
 
-          {/* Grouped by console family, and multi-select on purpose: playing
-              the same game on a 360 and later on a PC is the normal case. */}
           {hasPlatforms(config) ? (
-            <div className="tagging__group tagging__group--wide">
-              <span className="field__label">{config.platformsLabel}</span>
-              <div className="platforms">
-                {platformGroups(config).map((group) => (
-                  <div key={group.label} className="platforms__group">
-                    <span className="platforms__family">{group.label}</span>
-                    <TagChips
-                      tags={group.platforms}
-                      selected={item.platforms}
-                      onToggle={onTogglePlatform}
-                      ariaLabel={`${config.platformsLabel} - ${group.label}`}
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
+            <PlatformPicker
+              key={item.id}
+              config={config}
+              selected={item.platforms ?? []}
+              onToggle={onTogglePlatform}
+            />
           ) : null}
         </section>
 
@@ -399,124 +470,11 @@ export default function DetailView({
           </section>
         ) : null}
 
-        <section className="playlog" aria-label="Log">
-          <label className="field">
-            <span className="field__label">{config.hours.label}</span>
-            <div className="field__control">
-              <input
-                className="field__input"
-                type="number"
-                min="0"
-                step="0.5"
-                inputMode="decimal"
-                value={hoursText}
-                onChange={handleHoursInput}
-                onBlur={handleHoursBlur}
-                placeholder="0"
-              />
-              <span className="field__unit">{config.hours.unit}</span>
-            </div>
-            <span className="field__hint">
-              {item.hoursPlayed === null
-                ? config.hours.untracked
-                : `${formatHours(item.hoursPlayed)} ${config.hours.logged}`}
-            </span>
-          </label>
-
-          <label className="field">
-            <span className="field__label">{config.date.label}</span>
-            <div className="field__control">
-              <input
-                className="field__input"
-                type="date"
-                max="9999-12-31"
-                value={item.firstPlayed}
-                onChange={(event) => onFirstPlayedChange(event.target.value)}
-              />
-            </div>
-            <span className="field__hint">
-              {item.firstPlayed ? formatDate(item.firstPlayed) : config.date.empty}
-            </span>
-          </label>
-
-          <div className="field">
-            <span className="field__label">Added to board</span>
-            <div className="field__control field__control--static">
-              <span className="field__static">
-                {item.addedAt ? formatDate(item.addedAt.slice(0, 10)) : 'Before this was tracked'}
-              </span>
-            </div>
-            <span className="field__hint">Used by the “Recently added” sort</span>
-          </div>
-        </section>
-
-        <section className="scores" aria-label="Scores">
-          {item.unrated ? (
-            <div className="unrated-notice">
-              <div><h3>Unrated — your scores are a draft</h3><p>Adjust the categories below, then finish your rating. Until then, this game stays out of rankings, statistics and community reviews.</p></div>
-              <button className="btn btn--primary" disabled={enabledCount === 0} onClick={onFinishRating}>Finish rating</button>
-            </div>
-          ) : <ScoreSlider
-            label="Overall Score"
-            value={item.overallScore}
-            variant="overall"
-            readOnly
-            hint={
-              enabledCount < categories.length
-                ? `Average of ${enabledCount} of ${categories.length} categories below — ${
-                    categories.length - enabledCount
-                  } marked N/A`
-                : `Average of the ${categories.length} categories below`
-            }
-          />}
-
-          <div className="scores__grid">
-            {categories.map((category, i) => (
-              <ScoreSlider
-                key={category.key}
-                label={category.label}
-                value={item.categoryScores[category.key]}
-                active={i === activeCategory}
-                pending={i === activeCategory ? entry : ''}
-                notApplicable={disabledCategories.includes(category.key)}
-                onChange={(value) => onScoreChange(category.key, value)}
-                onFocus={() => setActiveCategory(i)}
-                onToggleApplicable={() => onToggleCategoryApplicable(category.key)}
-              />
-            ))}
-          </div>
-
-          <p className="scores__hint">
-            <kbd>↑</kbd> <kbd>↓</kbd> pick a category, then type a score —{' '}
-            <kbd>8</kbd> <kbd>5</kbd> for 85. Mark a category <strong>N/A</strong> if it doesn't
-            apply to this {config.item} — it's left out of the average.
-          </p>
-        </section>
-
-        <section className="notes" aria-label="Notes">
-          {config.descriptionFields.map((field) => (
-            <label key={field.key} className={`note note--${field.key === 'overall' ? 'overall' : 'category'}`}>
-              <span className="note__label">{field.label}</span>
-              <textarea
-                className="note__input"
-                value={item.descriptions[field.key] ?? ''}
-                placeholder={field.placeholder}
-                onChange={(event) => onDescriptionChange(field.key, event.target.value)}
-                rows={field.key === 'overall' ? 3 : 4}
-              />
-            </label>
-          ))}
-        </section>
-
         {user && !item.unrated && item.provider && item.providerId ? (
           <section className="sharing" aria-label="Sharing">
             <div className="settings__row">
               <div>
                 <p className="settings__row-title">Sharing</p>
-                <p className="settings__row-desc">
-                  Inherit follows your account's default (Settings → Account). Public or
-                  Private always override it for just this one review.
-                </p>
               </div>
               <div className="segmented" role="radiogroup" aria-label="Visibility">
                 {VISIBILITY_OPTIONS.map((option) => (
@@ -544,7 +502,7 @@ export default function DetailView({
     {confirmingDelete ? (
       <ConfirmDialog
         title={`Delete this ${config.item}?`}
-        message={`"${item.title}" and its images and notes will be removed. This can't be undone.`}
+        message={`"${item.title}" and its images and notes will be removed. You'll have 10 seconds to undo.`}
         confirmLabel="Delete"
         onConfirm={() => {
           setConfirmingDelete(false);
@@ -554,6 +512,71 @@ export default function DetailView({
       />
     ) : null}
     </>
+  );
+}
+
+/**
+ * One line until there is something in it. Once opened it stays open: closing
+ * it again as the focus leaves would move whatever was just being tapped.
+ */
+function NoteInput({ value, placeholder, onChange }) {
+  const [open, setOpen] = useState(value !== '');
+  return (
+    <textarea
+      className={`note__input${open ? ' is-open' : ''}`}
+      value={value}
+      placeholder={placeholder}
+      onFocus={() => setOpen(true)}
+      onChange={(event) => onChange(event.target.value)}
+      rows={open ? 4 : 1}
+    />
+  );
+}
+
+/**
+ * Which consoles this was played on. Closed, it shows only the answer; the
+ * full list of twenty-odd is there when it is being filled in and out of the
+ * way the rest of the time. Multi-select on purpose: playing the same game on
+ * a 360 and later on a PC is the normal case.
+ */
+function PlatformPicker({ config, selected, onToggle }) {
+  const [editing, setEditing] = useState(false);
+  const labels = platformLabels(config, selected);
+
+  return (
+    <div className="tagging__group tagging__group--wide">
+      <span className="field__label">{config.platformsLabel}</span>
+      {editing ? (
+        <div className="platforms">
+          {platformGroups(config).map((group) => (
+            <div key={group.label} className="platforms__group">
+              <span className="platforms__family">{group.label}</span>
+              <TagChips
+                tags={group.platforms}
+                selected={selected}
+                onToggle={onToggle}
+                ariaLabel={`${config.platformsLabel} - ${group.label}`}
+              />
+            </div>
+          ))}
+          <button type="button" className="chip chip--edit" onClick={() => setEditing(false)}>
+            Done
+          </button>
+        </div>
+      ) : (
+        <div className="platforms__summary">
+          <TagList labels={labels} size="md" />
+          <button
+            type="button"
+            className="chip chip--edit"
+            aria-expanded={false}
+            onClick={() => setEditing(true)}
+          >
+            {labels.length > 0 ? 'Edit' : '+ Add a console'}
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 

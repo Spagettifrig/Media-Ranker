@@ -46,6 +46,20 @@ function normalizeTags(raw, allowed) {
   return allowed.filter((tag) => wanted.has(tag.key)).map((tag) => tag.key);
 }
 
+/**
+ * Console library identities (PlayStation concept / Xbox title IDs), used only
+ * to skip repeat imports. Local to this device, like `steamAppId`.
+ */
+const STORE_ID = /^[A-Za-z0-9_.-]{1,40}$/;
+export function normalizeStoreIds(raw) {
+  const ids = {};
+  for (const store of ['psn', 'xbox']) {
+    const value = String(raw?.[store] ?? '');
+    if (STORE_ID.test(value)) ids[store] = value;
+  }
+  return ids;
+}
+
 /** "Date added" only has to sort; an ISO timestamp is plenty. */
 function normalizeAddedAt(value) {
   if (typeof value !== 'string' || !value) return null;
@@ -106,7 +120,11 @@ export function createItem(
     coverImageUrl = null,
     releaseYear = null,
     steamAppId = null,
+    storeIds = {},
+    platforms = [],
     unrated = false,
+    planned = false,
+    firstPlayed = '',
   } = {},
 ) {
   const config = libraryConfig(libraryKey);
@@ -122,18 +140,23 @@ export function createItem(
     rank: 0,
     overallScore: unrated ? null : computeOverall(categoryScores, config.categories),
     unrated: unrated === true,
+    // On the "play next" list. Always unrated too, so everything that already
+    // keeps unrated items off the board, the stats and the cloud covers it.
+    planned: planned === true && unrated === true,
+    nextPosition: null, // Its place on that list; withRanks fills it in.
     steamAppId: /^[1-9]\d{0,9}$/.test(String(steamAppId ?? '')) ? String(steamAppId) : null,
+    storeIds: normalizeStoreIds(storeIds),
     categoryScores,
     disabledCategories: [],
     descriptions: Object.fromEntries(config.descriptionFields.map((d) => [d.key, ''])),
     hoursPlayed: clampHours(hoursPlayed),
-    firstPlayed: '',
+    firstPlayed: normalizeDate(firstPlayed),
     releaseYear: normalizeReleaseYear(releaseYear),
     genres: normalizeTags(genres, config.genres),
     modes: normalizeTags(modes, config.modes),
     // Which console you played it on. Multi-select, because playing Skyrim
     // on both a 360 and a PC is the normal case, not the odd one.
-    platforms: [],
+    platforms: normalizeTags(platforms, config.platforms ?? []),
     addedAt: now,
     // Set only when the item came from a catalog search - see catalog.js /
     // App.jsx's addFromCatalog. A manual (photo) import leaves these null,
@@ -207,7 +230,10 @@ export function normalizeItem(libraryKey, raw, index) {
     rank: Number.isFinite(Number(raw?.rank)) ? Number(raw.rank) : index + 1,
     overallScore: raw?.unrated === true ? null : computeOverall(categoryScores, config.categories, disabledCategories),
     unrated: raw?.unrated === true,
+    planned: raw?.planned === true && raw?.unrated === true,
+    nextPosition: raw?.planned === true && raw?.unrated === true && Number.isInteger(raw?.nextPosition) ? raw.nextPosition : null,
     steamAppId: /^[1-9]\d{0,9}$/.test(String(raw?.steamAppId ?? '')) ? String(raw.steamAppId) : null,
+    storeIds: normalizeStoreIds(raw?.storeIds),
     categoryScores,
     disabledCategories,
     descriptions,
@@ -267,12 +293,29 @@ export function itemFromReview(libraryKey, review, index = 0) {
   );
 }
 
-/** Board position is the array order; `rank` is kept in sync for the data file. */
+/**
+ * Board position is the array order; `rank` is kept in sync for the data file.
+ * A title new to the "play next" list gets the place after the last one.
+ */
 export function withRanks(items) {
   const ranked = items.filter((item) => !item.unrated);
-  const unrated = items.filter((item) => item.unrated);
+  let last = Math.max(-1, ...items.map((item) => (item.planned ? item.nextPosition ?? -1 : -1)));
+  const unrated = items.filter((item) => item.unrated)
+    .map((item) => (item.planned && item.nextPosition == null ? { ...item, nextPosition: ++last } : item));
   return [...ranked.map((item, index) => (item.rank === index + 1 ? item : { ...item, rank: index + 1 })),
     ...unrated.map((item) => item.rank === 0 ? item : { ...item, rank: 0 })];
+}
+
+/**
+ * A "rating" nobody gave: every category still on the starting 50, nothing
+ * marked N/A and not a word written. New items start unrated these days, but
+ * ones added before that landed straight on the board like this.
+ */
+export function neverScored(item) {
+  return !item.unrated
+    && (item.disabledCategories ?? []).length === 0
+    && Object.values(item.categoryScores ?? {}).every((score) => score === DEFAULT_CATEGORY_SCORE)
+    && Object.values(item.descriptions ?? {}).every((text) => !text.trim());
 }
 
 /** Every stored image file an item refers to, main first. */

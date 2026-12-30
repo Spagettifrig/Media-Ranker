@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import CloseButton from './CloseButton.jsx';
 import { createPortal } from 'react-dom';
 
 const DEBOUNCE_MS = 350;
@@ -153,15 +154,10 @@ export default function AddFromCatalog({ config, libraryKey, onAdd, onClose, onO
     if (error) return <p className="catalog__note catalog__note--error">{error}</p>;
 
     if (query.trim().length < MIN_QUERY) {
-      return (
-        <p className="catalog__note">
-          Start typing to search {catalog.provider}. Pick a result and it lands on your board with
-          its cover already attached.
-        </p>
-      );
+      return null;
     }
 
-    if (loading) {
+        if (loading) {
       return (
         <div className="catalog__note">
           <div className="spinner" aria-hidden="true" />
@@ -198,7 +194,6 @@ export default function AddFromCatalog({ config, libraryKey, onAdd, onClose, onO
                   {result.title}
                   {result.year ? <span className="catalog__year">{result.year}</span> : null}
                 </span>
-                {result.summary ? <span className="catalog__summary">{result.summary}</span> : null}
               </span>
               {adding === result.remoteId ? (
                 <span className="spinner spinner--sm" aria-label="Adding" />
@@ -224,9 +219,7 @@ export default function AddFromCatalog({ config, libraryKey, onAdd, onClose, onO
       >
         <header className="sheet__head">
           <h2>Add {config.item}</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="catalog__search">
@@ -235,6 +228,7 @@ export default function AddFromCatalog({ config, libraryKey, onAdd, onClose, onO
             ref={inputRef}
             type="text"
             className="catalog__input"
+            aria-label={`Search for a ${config.item}`}
             placeholder={catalog.placeholder}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -257,8 +251,7 @@ export default function AddFromCatalog({ config, libraryKey, onAdd, onClose, onO
         <div className="catalog__body">{body}</div>
 
         <p className="sheet__foot">
-          {catalog.credit} Scores and reviews stay yours - nothing is filled in but the title,
-          cover, tags{catalog.fillsHours ? ` and ${config.hours.label.toLowerCase()}` : ''}.
+          {catalog.credit}
         </p>
       </div>
     </div>,

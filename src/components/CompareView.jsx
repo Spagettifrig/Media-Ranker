@@ -1,7 +1,7 @@
 import Dropdown from './Dropdown.jsx';
 import ScoreBadge from './ScoreBadge.jsx';
 import { TagList } from './TagChips.jsx';
-import { ordinal, scoreBand } from '../lib/score.js';
+import { ordinal, scoreBand, scoreTextColor } from '../lib/score.js';
 import { formatDate, formatHours } from '../lib/stats.js';
 import { genreLabels, modeLabels } from '../lib/media.js';
 
@@ -10,15 +10,12 @@ import { genreLabels, modeLabels } from '../lib/media.js';
  * numbers rather than by memory. Every category row marks whichever side won
  * it, and the header shows the gap in the overall score.
  */
-export default function CompareView({ items, config, selection, onSelect, onSwap, onOpen }) {
+export default function CompareView({ items, config, selection, onSelect, onOpen, onAdd }) {
   if (items.length < 2) {
     return (
       <div className="empty">
         <h2>Not enough to compare</h2>
-        <p>
-          Add at least two {config.items} and you can put any pair side by side here — cover art,
-          every category score, and the notes you wrote for each.
-        </p>
+        <button type="button" className="btn btn--primary btn--lg" onClick={onAdd}>Add {config.Item}</button>
       </div>
     );
   }
@@ -41,16 +38,12 @@ export default function CompareView({ items, config, selection, onSelect, onSwap
         />
 
         <div className="compare__verdict">
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onSwap} title="Swap sides">
-            <SwapIcon />
-            Swap
-          </button>
           <p className="compare__gap">
             {gap === 0 ? (
               'Dead even'
             ) : (
               <>
-                <strong style={{ color: scoreBand(gap > 0 ? left.overallScore : right.overallScore).color }}>
+                <strong style={{ color: scoreTextColor(gap > 0 ? left.overallScore : right.overallScore) }}>
                   {gap > 0 ? left.title : right.title}
                 </strong>{' '}
                 leads by {Math.abs(gap)}
@@ -91,7 +84,6 @@ export default function CompareView({ items, config, selection, onSelect, onSwap
 function Picker({ items, value, exclude, label, onChange }) {
   return (
     <Dropdown
-      label={label}
       value={value}
       options={items.map((item) => ({ value: item.id, label: item.title, disabled: item.id === exclude }))}
       onChange={onChange}
@@ -193,19 +185,5 @@ function CompareCard({ item, other, config, position, onOpen }) {
         </div>
       </div>
     </article>
-  );
-}
-
-function SwapIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <path
-        d="M3 5.5h9M9.5 3 12 5.5 9.5 8M13 10.5H4M6.5 8 4 10.5 6.5 13"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
   );
 }

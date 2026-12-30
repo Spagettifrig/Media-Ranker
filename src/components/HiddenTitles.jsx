@@ -78,16 +78,10 @@ export default function HiddenTitles({ user }) {
   return (
     <section className="settings__section">
       <h3 className="keys__title">Hidden titles</h3>
-      <p className="settings__row-desc">
-        Reviews you've hidden from specific people. They can't see the title on your board, your
-        score, or your notes — to them it simply isn't there. Set this on any game from its own
-        page, under Sharing.
-      </p>
-
       {!loaded ? (
         <p className="hidden-from__note">Loading…</p>
       ) : people.length === 0 ? (
-        <p className="hidden-from__note">You haven't hidden anything from anyone.</p>
+        <p className="hidden-from__note">Nothing hidden.</p>
       ) : (
         <div className="hidden-titles">
           {people.map((person) => (

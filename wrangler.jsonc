@@ -1,0 +1,9 @@
+// The website, hosted on Cloudflare.
+// Publish a new version with `npm run deploy:web`.
+{
+  "name": "game-ranker",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "dist-web"
+  }
+}

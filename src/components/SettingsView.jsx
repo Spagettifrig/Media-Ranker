@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { COVER_ASPECT_OPTIONS } from '../lib/settings.js';
 import { LIBRARIES } from '../lib/media.js';
 import { SUPPORT_CONFIGURED, openSupportPage } from '../lib/support.js';
+import { IS_WEB } from '../lib/platform.js';
+import CloseButton from './CloseButton.jsx';
 import HiddenTitles from './HiddenTitles.jsx';
 import { CoffeeIcon } from './SupporterMark.jsx';
 
@@ -12,7 +14,7 @@ import { CoffeeIcon } from './SupporterMark.jsx';
  * instead. `hint` is the whole setup instruction - there is nowhere else in
  * the app that explains where these come from.
  */
-const CREDENTIAL_FIELDS = [
+const ALL_CREDENTIAL_FIELDS = [
   {
     key: 'tmdbToken',
     label: 'TMDB read access token',
@@ -37,8 +39,17 @@ const CREDENTIAL_FIELDS = [
   },
 ];
 
+/**
+ * Twitch and IGDB refuse requests from web pages, so on the website games
+ * always use the shared catalog and only the TMDB token is offered.
+ */
+const WEB_CREDENTIAL_KEYS = new Set(['tmdbToken']);
+const CREDENTIAL_FIELDS = IS_WEB
+  ? ALL_CREDENTIAL_FIELDS.filter((field) => WEB_CREDENTIAL_KEYS.has(field.key))
+  : ALL_CREDENTIAL_FIELDS;
+
 /** Full walkthroughs for the two credential hints above - one-liners point at where to look, these spell out every click. Nobody needs these to search; they are here for whoever wants their own quota. */
-const CATALOG_SETUP_GUIDES = [
+const ALL_CATALOG_SETUP_GUIDES = [
   {
     title: 'Getting a TMDB token (Movies)',
     steps: [
@@ -58,6 +69,8 @@ const CATALOG_SETUP_GUIDES = [
     ],
   },
 ];
+
+const CATALOG_SETUP_GUIDES = IS_WEB ? ALL_CATALOG_SETUP_GUIDES.slice(0, 1) : ALL_CATALOG_SETUP_GUIDES;
 
 const SHORTCUT_SECTIONS = [
   {
@@ -135,12 +148,10 @@ export default function SettingsView({
 
   return createPortal(
     <div className="overlay" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={ref}>
+      <div className="sheet sheet--tab" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={ref}>
         <header className="sheet__head">
           <h2>Settings</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="settings__body">
@@ -149,7 +160,6 @@ export default function SettingsView({
             <div className="settings__row">
               <div>
                 <p className="settings__row-title">Theme</p>
-                <p className="settings__row-desc">Switch the whole app between dark, light and true black.</p>
               </div>
               <div className="segmented" role="radiogroup" aria-label="Theme">
                 <button
@@ -188,9 +198,6 @@ export default function SettingsView({
 
           <section className="settings__section">
             <h3 className="keys__title">Cover aspect ratio</h3>
-            <p className="settings__row-desc">
-              The shape covers are cropped to on the board and in compare. Pick whatever matches your art.
-            </p>
             <div className="aspect-grid" role="radiogroup" aria-label="Cover aspect ratio">
               {COVER_ASPECT_OPTIONS.map((option) => (
                 <button
@@ -211,16 +218,67 @@ export default function SettingsView({
             </div>
           </section>
 
-          <section className="settings__section">
+          <HiddenTitles user={user} />
+
+          <UpdateSection
+            appVersion={appVersion}
+            updateStatus={updateStatus}
+            onCheckForUpdates={onCheckForUpdates}
+            onInstallUpdate={onInstallUpdate}
+          />
+
+          <SupportSection />
+
+          <section className="settings__section settings__shortcuts">
+            <h3 className="keys__title">Keyboard shortcuts</h3>
+            <div className="settings__keys">
+              {SHORTCUT_SECTIONS.map((section) => (
+                <div key={section.title} className="keys">
+                  <h4 className="keys__title">{section.title}</h4>
+                  <dl className="keys__list">
+                    {/* Two shortcuts can share a description (Ctrl+F and / both
+                        jump to search), so the key has to include the combo. */}
+                    {section.rows.map(([combo, description]) => (
+                      <div key={`${section.title}-${combo.join('+')}`} className="keys__row">
+                        <dt>
+                          {combo.map((key, index) => {
+                            // '-' is a range marker ("0 - 9"), not a key, and it
+                            // replaces the "+" that would otherwise join the pair.
+                            if (key === '-') {
+                              return (
+                                <span key={`${key}-${index}`} className="keys__join">
+                                  –
+                                </span>
+                              );
+                            }
+                            const joined = index > 0 && combo[index - 1] !== '-';
+                            return (
+                              <span key={`${key}-${index}`}>
+                                {joined ? <span className="keys__join">+</span> : null}
+                                <kbd>{key}</kbd>
+                              </span>
+                            );
+                          })}
+                        </dt>
+                        <dd>{description}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+            </div>
+            <p className="sheet__foot">
+              Typing a score works digit by digit — press <kbd>8</kbd> then <kbd>5</kbd> for 85, or
+              <kbd>1</kbd> <kbd>0</kbd> <kbd>0</kbd> for 100. It commits on its own after a moment.
+            </p>
+          </section>
+
+          <details className="settings__section settings__advanced">
+            <summary className="keys__title">Advanced</summary>
             <div className="settings__row">
               <div>
                 <h3 className="keys__title">Online catalog</h3>
-                <p className="settings__row-desc">
-                  Search works out of the box - these fields are optional. Fill one in to use your
-                  own IGDB or TMDB account instead of the shared one, which is worth doing if
-                  search starts rate limiting. Stored only on this machine, in your local data
-                  file.
-                </p>
+                <p className="field__hint">Optional. Search works without this.</p>
               </div>
               <button
                 type="button"
@@ -266,62 +324,7 @@ export default function SettingsView({
                 </div>
               ))}
             </div>
-          </section>
-
-          <HiddenTitles user={user} />
-
-          <UpdateSection
-            appVersion={appVersion}
-            updateStatus={updateStatus}
-            onCheckForUpdates={onCheckForUpdates}
-            onInstallUpdate={onInstallUpdate}
-          />
-
-          <SupportSection />
-
-          <section className="settings__section">
-            <h3 className="keys__title">Keyboard shortcuts</h3>
-            <div className="settings__keys">
-              {SHORTCUT_SECTIONS.map((section) => (
-                <div key={section.title} className="keys">
-                  <h4 className="keys__title">{section.title}</h4>
-                  <dl className="keys__list">
-                    {/* Two shortcuts can share a description (Ctrl+F and / both
-                        jump to search), so the key has to include the combo. */}
-                    {section.rows.map(([combo, description]) => (
-                      <div key={`${section.title}-${combo.join('+')}`} className="keys__row">
-                        <dt>
-                          {combo.map((key, index) => {
-                            // '-' is a range marker ("0 - 9"), not a key, and it
-                            // replaces the "+" that would otherwise join the pair.
-                            if (key === '-') {
-                              return (
-                                <span key={`${key}-${index}`} className="keys__join">
-                                  –
-                                </span>
-                              );
-                            }
-                            const joined = index > 0 && combo[index - 1] !== '-';
-                            return (
-                              <span key={`${key}-${index}`}>
-                                {joined ? <span className="keys__join">+</span> : null}
-                                <kbd>{key}</kbd>
-                              </span>
-                            );
-                          })}
-                        </dt>
-                        <dd>{description}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              ))}
-            </div>
-            <p className="sheet__foot">
-              Typing a score works digit by digit — press <kbd>8</kbd> then <kbd>5</kbd> for 85, or
-              <kbd>1</kbd> <kbd>0</kbd> <kbd>0</kbd> for 100. It commits on its own after a moment.
-            </p>
-          </section>
+          </details>
         </div>
       </div>
     </div>,
@@ -376,6 +379,22 @@ function UpdateSection({ appVersion, updateStatus, onCheckForUpdates, onInstallU
   const status = updateStatus?.status ?? 'idle';
   const checking = status === 'checking';
 
+  // A website is updated by deploying it, so there is nothing to check.
+  if (IS_WEB) {
+    return (
+      <section className="settings__section">
+        <h3 className="keys__title">Version</h3>
+        <div className="settings__row">
+          <div>
+            <p className="settings__row-title">
+              {appVersion ? `Version ${appVersion}` : 'Checking version…'}
+            </p>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="settings__section">
       <h3 className="keys__title">Updates</h3>
@@ -384,7 +403,7 @@ function UpdateSection({ appVersion, updateStatus, onCheckForUpdates, onInstallU
           <p className="settings__row-title">
             {appVersion ? `Version ${appVersion}` : 'Checking version…'}
           </p>
-          <p className="settings__row-desc">{updateStatusText(status, updateStatus)}</p>
+          {status !== 'idle' ? <p className="settings__row-desc">{updateStatusText(status, updateStatus)}</p> : null}
         </div>
         {status === 'ready' ? (
           <button type="button" className="btn btn--primary btn--sm" onClick={onInstallUpdate}>
@@ -422,9 +441,7 @@ function updateStatusText(status, updateStatus) {
     case 'error':
       return updateStatus?.message ? `Could not check: ${updateStatus.message}` : 'Could not check for updates.';
     default:
-      // Idle: a check already ran automatically when the app opened, so
-      // there is nothing stale-sounding to say here - just what the button is for.
-      return 'Checks automatically every few hours. Updates download in the background and only need a restart to finish.';
+      return null;
   }
 }
 

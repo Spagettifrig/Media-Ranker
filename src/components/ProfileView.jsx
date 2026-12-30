@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import CloseButton from './CloseButton.jsx';
 import ReviewBreakdown, { firstCategoryNote } from './ReviewBreakdown.jsx';
 import ScoreBadge from './ScoreBadge.jsx';
 import SupporterMark from './SupporterMark.jsx';
@@ -115,9 +116,7 @@ export default function ProfileView({ target, onClose }) {
             </button>
           ) : null}
           <h2>{heading}</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="settings__body">

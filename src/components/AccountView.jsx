@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import CloseButton from './CloseButton.jsx';
 import { CoffeeIcon } from './SupporterMark.jsx';
 import { SUPPORT_CONFIGURED, openSupportPage } from '../lib/support.js';
 
@@ -16,6 +17,8 @@ export default function AccountView({
   onSignUp,
   onSignIn,
   onSignOut,
+  recovery = null,
+  onNewPassword,
   profile,
   onDefaultVisibilityChange,
   onUsernameChange,
@@ -38,24 +41,23 @@ export default function AccountView({
 
   return createPortal(
     <div className="overlay" onPointerDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="sheet" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1} ref={ref}>
+      <div className="sheet sheet--tab" role="dialog" aria-modal="true" aria-label="Account" tabIndex={-1} ref={ref}>
         <header className="sheet__head">
           <h2>Account</h2>
-          <button type="button" className="btn btn--ghost btn--sm" onClick={onClose}>
-            Close
-          </button>
+          <CloseButton onClick={onClose} />
         </header>
 
         <div className="settings__body">
-          <AccountBody
+          {recovery?.tokens ? <NewPassword onSave={onNewPassword} /> : <AccountBody
             user={user}
+            notice={recovery?.error ?? null}
             onSignUp={onSignUp}
             onSignIn={onSignIn}
             onSignOut={onSignOut}
             profile={profile}
             onDefaultVisibilityChange={onDefaultVisibilityChange}
             onUsernameChange={onUsernameChange}
-          />
+          />}
         </div>
       </div>
     </div>,
@@ -101,9 +103,6 @@ function UsernameRow({ profile, onUsernameChange }) {
     <div className="settings__row">
       <div>
         <p className="settings__row-title">Username</p>
-        <p className="settings__row-desc">
-          How friends find you. Lowercase letters, numbers and underscores, 3–24 characters.
-        </p>
         {message ? (
           <p className={`field__hint${message.kind === 'error' ? ' field__hint--error' : ''}`}>
             {message.text}
@@ -187,8 +186,44 @@ function SupporterRow({ profile }) {
   );
 }
 
+/** Where the link in a password email ends up. */
+function NewPassword({ onSave }) {
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function save(event) {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    // On success the parent drops the recovery, and this form with it.
+    const failure = await onSave(password);
+    setPending(false);
+    if (failure) setError(failure);
+  }
+
+  return (
+    <form className="settings__section" onSubmit={save}>
+      <div className="settings__creds">
+        <label className="field">
+          <span className="field__label">New password</span>
+          <span className="field__control">
+            <input type="password" className="field__input" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
+          </span>
+        </label>
+      </div>
+      {error ? <p className="field__hint field__hint--error" role="alert">{error}</p> : null}
+      <div className="settings__account-actions">
+        <button type="submit" className="btn btn--primary" disabled={pending || !password}>Save password</button>
+      </div>
+    </form>
+  );
+}
+
 function AccountBody({
   user,
+  notice = null,
   onSignUp,
   onSignIn,
   onSignOut,
@@ -199,12 +234,29 @@ function AccountBody({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(notice);
+  const [sent, setSent] = useState(false);
+
+  async function forgot() {
+    if (pending) return;
+    setSent(false);
+    if (!email) {
+      setError('Type your email first.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const response = await window.api.requestPasswordReset(email);
+    setPending(false);
+    if (response?.ok) setSent(true);
+    else setError(response?.error ?? 'Could not send that email.');
+  }
 
   async function submit(action) {
     if (pending) return;
     setPending(true);
     setError(null);
+    setSent(false);
     const run = action === 'signUp' ? onSignUp : onSignIn;
     const failure = await run(email, password);
     setPending(false);
@@ -218,10 +270,6 @@ function AccountBody({
         <div className="settings__row">
           <div>
             <p className="settings__row-title">Signed in as {user.email}</p>
-            <p className="settings__row-desc">
-              Your rankings sync to your account. Signing out returns to fully local
-              mode — nothing already on this device is deleted.
-            </p>
           </div>
           <button type="button" className="btn btn--ghost btn--sm" onClick={onSignOut}>
             Sign out
@@ -235,11 +283,6 @@ function AccountBody({
         <div className="settings__row">
           <div>
             <p className="settings__row-title">Default review visibility</p>
-            <p className="settings__row-desc">
-              Whether a new review is visible to other users by default. Any single
-              review can still be overridden from its own page — see it there as
-              Inherit / Public / Private.
-            </p>
           </div>
           <div className="segmented" role="radiogroup" aria-label="Default review visibility">
             <button
@@ -267,12 +310,13 @@ function AccountBody({
   }
 
   return (
-    <section className="settings__section">
-      <p className="settings__row-desc">
-        Sign in to sync your rankings across devices. Staying signed out keeps the app
-        exactly as it works today — fully offline, nothing sent anywhere.
-      </p>
-
+    <form
+      className="settings__section"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (email && password) submit('signIn');
+      }}
+    >
       <div className="settings__creds">
         <label className="field">
           <span className="field__label">Email</span>
@@ -301,26 +345,25 @@ function AccountBody({
         </label>
       </div>
 
-      {error ? <p className="field__hint field__hint--error">{error}</p> : null}
+      {error ? <p className="field__hint field__hint--error" role="alert">{error}</p> : null}
+      {sent ? <p className="field__hint" role="status">Check your email for a link.</p> : null}
 
       <div className="settings__account-actions">
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          disabled={pending || !email || !password}
-          onClick={() => submit('signIn')}
-        >
+        <button type="submit" className="btn btn--primary" disabled={pending || !email || !password}>
           Sign in
         </button>
         <button
           type="button"
-          className="btn btn--primary btn--sm"
+          className="btn btn--ghost"
           disabled={pending || !email || !password}
           onClick={() => submit('signUp')}
         >
           Sign up
         </button>
+        <button type="button" className="btn settings__forgot" disabled={pending} onClick={forgot}>
+          Forgot password?
+        </button>
       </div>
-    </section>
+    </form>
   );
 }

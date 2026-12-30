@@ -2,27 +2,10 @@
 
 /**
  * Creates and pushes the git tag for the version in package.json, so that
- * `electron-builder --publish always` has a tag to publish *onto*.
+ * scripts/publish-release.js has a tag to publish onto.
  *
- * Why this exists
- * ---------------
- * GitHub's create-release API rejects `releaseType: "release"` unless a
- * matching tag already exists, which is why this project fell back to
- * publishing drafts. That fallback had two costs:
- *
- *  1. A draft is invisible to electron-updater, so every release from v1.2.1
- *     to v1.5.0 sat unpublished and nobody ever received an update. The
- *     "one manual click on GitHub" the old flow relied on is easy to forget,
- *     and nothing fails loudly when it is.
- *
- *  2. Drafts have no tag, so GitHub cannot tell two of them apart. When
- *     electron-builder ran its publisher twice concurrently, both calls saw
- *     "release doesn't exist" and each created its own draft - splitting the
- *     installer and latest.yml across two half-releases.
- *
- * Creating the tag first fixes both: the release publishes immediately, and a
- * second concurrent create is rejected as a duplicate, so electron-builder
- * reuses the existing release instead of inventing another one.
+ * GitHub would otherwise create the tag itself when the release goes public,
+ * at whatever the default branch points to - not the code that was built.
  *
  * Idempotent: re-running for a version that is already tagged and pushed is a
  * no-op, so a failed release can simply be retried.
@@ -80,7 +63,7 @@ if (gitOk('rev-parse', '--verify', `refs/tags/${tag}`)) {
   console.log(`[tag-release] created ${tag} at ${head.slice(0, 7)}`);
 }
 
-// Push is not optional: electron-builder asks GitHub for the tag, so a tag that
+// Push is not optional: the release is attached to GitHub's copy of the tag, so a tag that
 // exists only on this machine helps nobody.
 git('push', 'origin', tag);
 console.log(`[tag-release] pushed ${tag} to origin.`);

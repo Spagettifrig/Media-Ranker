@@ -16,11 +16,42 @@ Electron + React (Vite), packaged with electron-builder into an NSIS installer.
 
 ### Steam library import
 
-Games → **Import Steam** reads a public Steam profile and previews the returned
-games before importing. You can search, select all new games, select played games,
-or select individual titles. Existing Steam IDs / IGDB identities are skipped;
-similar titles are flagged and unchecked, never automatically merged. Re-importing
-does not replace existing notes, ratings, images or playtime.
+Games → **Import Steam** imports a whole public Steam library in one step. If the
+Steam client is installed, the dialog lists the accounts signed in on this PC
+(read from Steam's local `loginusers.vdf`, nothing is sent until you pick one), so
+**Import all from <name>** needs no typing. Those accounts are read straight from
+the Steam client's own files (`appcache/appinfo.vdf` for names,
+`userdata/<id>/config/localconfig.vdf` for playtime, `appcache/librarycache` for
+owned games), so they need no API key and no public profile. Otherwise paste a profile URL; the last
+one used is remembered. **Choose games first** opens the old preview instead, where
+you can search, filter and select individual titles.
+
+Existing Steam IDs / IGDB identities are skipped; similar titles are never
+automatically merged (one-step import leaves them for you to check in the preview).
+Running the import again adds only new games and raises playtime on games that
+came from Steam. It never lowers playtime or touches notes, ratings, images, or
+the playtime of games you added by hand.
+
+### PlayStation and Xbox import
+
+The same dialog has **PlayStation** and **Xbox** tabs. **Sign in and import all**
+opens the platform's own sign-in page in a separate window with a throwaway
+in-memory session; Game Ranker never sees the password. The token is used for
+one read and dropped; nothing is saved. Neither platform has a public library
+API, so these use the private endpoints of the PlayStation App (via the
+`psn-api` package) and the Xbox app's Microsoft sign-in. They are unofficial and
+may break when Sony or Microsoft change them.
+
+- PlayStation imports every PS4/PS5 game played, with playtime and platform tags
+  (PS4/PS5 versions of one game merge). Sony does not list PS3/Vita games here.
+  If the sign-in window fails, a 64-character `npsso` code can be pasted instead.
+- Xbox imports the title history (Xbox 360 to Series X|S and PC) with platform
+  tags. Xbox does not share playtime.
+
+Console imports are skipped on repeat by their PlayStation concept / Xbox title
+ID, and a game whose title already exists (for example from Steam) is skipped
+rather than duplicated. They stay local: IGDB has no reliable link from these
+IDs, so they are not catalog-matched or joined to community reviews.
 
 Imports go into **Unrated**, with playtime in hours and no overall score. Open a
 game, adjust its draft category scores and choose **Finish rating** to move it to
@@ -31,7 +62,7 @@ their ratings. Unrated imports are not cloud backups: retain the local app data.
 IGDB matches use exact Steam app IDs, never fuzzy title guesses. Missing or
 ambiguous matches still import as Steam-only local entries. Steam may omit shared
 games, unplayed free-to-play titles and private details. A public profile does not
-necessarily expose playtime. Imports are a snapshot, not ongoing account sync.
+necessarily expose playtime. Imports are a snapshot; run the import again to sync.
 
 The app owner must deploy `supabase/functions/steam` and configure the server's
 `STEAM_WEB_API_KEY` once to enable keyless imports for users. See
@@ -61,6 +92,60 @@ npm run dist
 Produces `release/Game-Ranker-Setup-1.0.0.exe` — a per-user NSIS installer that
 adds a **Game Ranker** Start Menu entry (right-click → Pin to taskbar) and a
 desktop shortcut. No admin rights needed.
+
+## The website
+
+The same app also builds as a website that works in any browser, including on
+a phone, and can be added to the home screen like an app.
+
+```bash
+npm run dev:web       # dev server on http://localhost:5174
+npm run build:web     # static site in dist-web/
+npm run preview:web   # serve dist-web/ locally to try the real build
+```
+
+`dist-web/` is plain static files with relative paths, so any static host can
+serve it from a domain root or a sub-path. Nothing in it is secret: the only
+key it carries is the Supabase anon key the installer already ships with.
+
+What is different from the desktop app:
+
+- Rankings are saved in the browser (IndexedDB) instead of `data.json`. Each
+  browser has its own copy, so sign in to carry titles found through search
+  between your PC and your phone, rated or not, "Play next" included. The
+  unrated ones need supabase/unrated.sql run once, and are visible only to you.
+- Covers from the catalog, the cloud and Steam are shown straight from the
+  provider's image host instead of being downloaded. Photos you add yourself
+  are kept in the browser.
+- Games always use the shared catalog. Twitch and IGDB refuse requests from
+  web pages, so personal IGDB credentials (and personal Steam keys) only work
+  in the desktop app. A personal TMDB token still works.
+- Exporting downloads the image, or opens the share sheet on a phone.
+- PlayStation and Xbox imports, and reading Steam straight from the PC, are
+  desktop only. Steam by profile link and the movie and show import work.
+- Songs picked for the year recap stay in the browser they were picked in.
+- There are no update checks: a new deploy loads on the next visit.
+
+### Hosting on Cloudflare
+
+The site runs on Cloudflare, set up in `wrangler.jsonc`. To publish a new version (log in once first with
+`npx wrangler login`):
+
+```bash
+npm run deploy:web
+```
+
+People get the new version the next time they open the site:
+`web/public/_headers` keeps phones from holding on to an old one. The address
+should also be in Supabase under
+Authentication → URL Configuration (Site URL and Redirect URLs) so sign-up
+confirmation emails link back to the website.
+
+The website calls the `catalog` and `steam` Supabase functions from the
+browser, so both must be deployed with their CORS headers (`npx
+supabase@latest functions deploy catalog --project-ref njxypnkamladkjtxging`,
+and the same for `steam`). `steam` also needs its
+`STEAM_WEB_API_KEY` secret; see supabase/functions/steam/README.md.
 
 ## How it works
 
@@ -388,6 +473,10 @@ src/components/        Sidebar, TopStrip, FilterBar, BoardView, StatsView,
                        TagChips, TrophyBadge, ContextMenu, ScoreSlider,
                        ScoreBadge
 electron/supabase.js   accounts, profiles, review sync
+electron/auth-storage.js  where the desktop keeps its sign-in session
+src/web/api.js         window.api for the website (IndexedDB, browser files)
+src/mobile.css         the phone layout
+vite.web.config.mjs    the website build, its Node shims and service worker
 electron/awards.js     the awards RPCs - functions only, never tables
 supabase/awards.sql    the awards schema, policies and functions
 supabase/supporters.sql  who has bought a coffee, and why it cannot be a
