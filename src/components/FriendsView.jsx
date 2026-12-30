@@ -38,7 +38,8 @@ export default function FriendsView({ onClose, onOpenProfile, onFriendsChanged }
 
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
-    searchRef.current?.focus({ preventScroll: true });
+    // On a touch screen this would throw the keyboard up over the list.
+    if (!matchMedia('(pointer: coarse)').matches) searchRef.current?.focus({ preventScroll: true });
     function onKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault();
@@ -139,6 +140,7 @@ export default function FriendsView({ onClose, onOpenProfile, onFriendsChanged }
                 ref={searchRef}
                 type="text"
                 className="catalog__input"
+                aria-label="Find people"
                 placeholder="Username or display name..."
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}

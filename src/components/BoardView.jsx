@@ -366,10 +366,6 @@ export default function BoardView({
     return filtered ? (
       <div className="empty">
         <h2>Nothing matches</h2>
-        <p>
-          No {config.items} match that search and filter combination. Try a different word, or
-          loosen the filters.
-        </p>
         <button type="button" className="btn btn--ghost btn--lg" onClick={onClearFilters}>
           Clear search and filters
         </button>
@@ -382,11 +378,6 @@ export default function BoardView({
           <ScoreBadge value={38} size="lg" />
         </div>
         <h2>Your board is empty</h2>
-        <p>
-          Search {config.catalog.provider} for a {config.item} and
-          it lands here with its cover already attached — or pick your own images instead.
-          Everything is copied into the app and saved automatically.
-        </p>
         <div className="empty__actions">
           <button
             type="button"
@@ -719,7 +710,7 @@ function CardBody({ item, config, trophies, position }) {
             <ImageIcon />
           </div>
         )}
-        <span className="card__position">{item.unrated ? 'Unrated' : ordinal(position)}</span>
+        <span className={`card__position${item.unrated ? ' card__position--unrated' : ''}`}>{item.unrated ? 'Unrated' : ordinal(position)}</span>
         {won.length > 0 ? (
           <span className="card__trophies">
             <TrophyBadge trophies={won} />

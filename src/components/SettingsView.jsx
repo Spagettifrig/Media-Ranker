@@ -389,9 +389,6 @@ function UpdateSection({ appVersion, updateStatus, onCheckForUpdates, onInstallU
             <p className="settings__row-title">
               {appVersion ? `Version ${appVersion}` : 'Checking version…'}
             </p>
-            <p className="settings__row-desc">
-              The website updates itself. A new version loads the next time you open it.
-            </p>
           </div>
         </div>
       </section>
@@ -406,7 +403,7 @@ function UpdateSection({ appVersion, updateStatus, onCheckForUpdates, onInstallU
           <p className="settings__row-title">
             {appVersion ? `Version ${appVersion}` : 'Checking version…'}
           </p>
-          <p className="settings__row-desc">{updateStatusText(status, updateStatus)}</p>
+          {status !== 'idle' ? <p className="settings__row-desc">{updateStatusText(status, updateStatus)}</p> : null}
         </div>
         {status === 'ready' ? (
           <button type="button" className="btn btn--primary btn--sm" onClick={onInstallUpdate}>
@@ -444,9 +441,7 @@ function updateStatusText(status, updateStatus) {
     case 'error':
       return updateStatus?.message ? `Could not check: ${updateStatus.message}` : 'Could not check for updates.';
     default:
-      // Idle: a check already ran automatically when the app opened, so
-      // there is nothing stale-sounding to say here - just what the button is for.
-      return 'Checks automatically every few hours. Updates download in the background and only need a restart to finish.';
+      return null;
   }
 }
 

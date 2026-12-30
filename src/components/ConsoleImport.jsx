@@ -60,7 +60,7 @@ export default function ConsoleImport({ store, items, onImport, onRefreshPlaytim
 
   return <>
     <div className="steam-import__form">
-      <p className="steam-import__help">{platform.help} You sign in on {platform.name}&apos;s own page, so Game Ranker never sees your password, and the sign-in is discarded after the import. This uses the same private connection as {platform.name}&apos;s phone app, so it can stop working if {platform.name} changes it.</p>
+      <p className="steam-import__help">{platform.help} You sign in on {platform.name}&apos;s own page, so Game Ranker never sees your password.</p>
       <div className="steam-import__actions">
         <button className="btn btn--primary" disabled={busy} onClick={() => signInAndImport()}>Sign in and import all</button>
       </div>

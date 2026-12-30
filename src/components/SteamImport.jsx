@@ -173,13 +173,14 @@ export default function SteamImport({ items, onImport, onRefreshPlaytime, onClos
 
   return createPortal(
     <div className="overlay" onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialog} aria-busy={busy} className="sheet steam-import" role="dialog" aria-modal="true" aria-labelledby="steam-title" aria-describedby="steam-description">
-        <header className="steam-import__heading">
-          <div><h2 id="steam-title">Import your games</h2><p id="steam-description">Your whole library in one step, ready to rank. Run it again any time to add new games and refresh playtime. Existing ratings and notes stay untouched.</p></div>
+      <section ref={dialog} aria-busy={busy} className="sheet steam-import" role="dialog" aria-modal="true" aria-labelledby="steam-title">
+        <header className="sheet__head">
+          <h2 id="steam-title">Import your games</h2>
           <CloseButton disabled={busy} onClick={onClose} label="Close Steam import" />
         </header>
+        <div className="steam-import__body">
         {/* A web page cannot read a console sign-in, so there is only Steam to pick there. */}
-        {IS_WEB ? null : <div className="steam-collection-switch steam-import__platforms" role="group" aria-label="Import from">
+        {IS_WEB ? null : <div className="steam-import__platforms" role="group" aria-label="Import from">
           {[['steam', 'Steam'], ['psn', 'PlayStation'], ['xbox', 'Xbox']].map(([value, label]) => <button key={value}
             className={`btn ${platform === value ? 'btn--primary' : 'btn--ghost'}`} aria-pressed={platform === value}
             disabled={busy} onClick={() => setPlatform(value)}>{label}</button>)}
@@ -189,14 +190,13 @@ export default function SteamImport({ items, onImport, onRefreshPlaytime, onClos
         {accounts.length ? <div className="steam-import__accounts" role="group" aria-label="Steam accounts on this PC">
           <span className="field__label">Signed in to Steam on this PC</span>
           {accounts.map((account) => <button key={account.steamId} className="btn btn--primary" disabled={busy} onClick={() => importAll(account.steamId)}>Import all from {account.name}</button>)}
-          <span className="steam-import__help">Read straight from Steam on this PC: no key or public profile needed.</span>
         </div> : null}
         <form className="steam-import__form" onSubmit={(event) => { event.preventDefault(); importAll(); }}>
           <label className="field"><span className="field__label">Steam profile URL or SteamID64</span>
             <input ref={input} className="steam-import__input" value={profile} onChange={(event) => setProfile(event.target.value)} placeholder="steamcommunity.com/id/yourname" required maxLength={200} disabled={busy} />
           </label>
-          <p className="steam-import__help">In Steam → Edit Profile → Privacy Settings, set My profile and Game details to Public. Playtime may be hidden separately. No Steam password is needed.</p>
-          {IS_WEB ? <p className="steam-import__help">PlayStation and Xbox imports are in the desktop app. Games you rate there show up here when you are signed in.</p> : <details><summary>Advanced: use a personal Steam Web API key</summary>
+          <p className="steam-import__help">First set My profile and Game details to Public in Steam → Edit Profile → Privacy Settings.</p>
+          {IS_WEB ? null : <details><summary>Advanced: use a personal Steam Web API key</summary>
             <label className="field"><span className="field__label">Optional key (used once, not saved)</span>
               <input className="steam-import__input" type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} maxLength={32} disabled={busy} />
             </label>
@@ -212,7 +212,7 @@ export default function SteamImport({ items, onImport, onRefreshPlaytime, onClos
         </>}
         {busy ? <button className="btn btn--ghost" onClick={() => { stop.current = true; if (platform === 'steam') setProgress('Stopping after the current request…'); }}>Stop after current batch</button> : null}
         {platform === 'steam' && preview ? <>
-          <p className="steam-import__help">{rows.length} games returned by Steam · {rows.filter((game) => game.duplicate?.kind === 'exact').length} already in your library{preview.refreshed ? ` (playtime updated for ${preview.refreshed})` : ''}. Imports stay unrated, and only you see them, until you finish a rating. Steam may omit shared games and unplayed free-to-play titles.</p>
+          <p className="steam-import__help">{rows.length} games returned by Steam · {rows.filter((game) => game.duplicate?.kind === 'exact').length} already in your library{preview.refreshed ? ` (playtime updated for ${preview.refreshed})` : ''}</p>
           <div className="steam-import__toolbar">
             <input className="steam-import__input" aria-label="Search Steam games" placeholder="Find a game…" value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} />
             <label><input type="checkbox" checked={playedOnly} onChange={(event) => { setPlayedOnly(event.target.checked); setPage(0); }} /> Show played only</label>
@@ -230,8 +230,9 @@ export default function SteamImport({ items, onImport, onRefreshPlaytime, onClos
             {!filtered.length ? <p>{rows.length ? 'No games match these filters.' : 'Steam returned an empty library. Check that you chose the right profile.'}</p> : null}
           </div>
           {maxPage > 0 ? <div className="steam-import__toolbar"><button className="btn btn--ghost" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous</button><span>Page {currentPage + 1} of {maxPage + 1}</span><button className="btn btn--ghost" disabled={currentPage === maxPage} onClick={() => setPage(currentPage + 1)}>Next</button></div> : null}
-          <footer className="steam-import__footer"><span>{chosen.length} selected across all pages and filters · no ratings assigned</span><button className="btn btn--primary" disabled={busy || !chosen.length} onClick={importChosen}>Import {chosen.length} games</button></footer>
+          <footer className="steam-import__footer"><span>{chosen.length} selected</span><button className="btn btn--primary" disabled={busy || !chosen.length} onClick={importChosen}>Import {chosen.length} games</button></footer>
         </> : null}
+        </div>
       </section>
     </div>, document.body,
   );

@@ -10,15 +10,12 @@ import { genreLabels, modeLabels } from '../lib/media.js';
  * numbers rather than by memory. Every category row marks whichever side won
  * it, and the header shows the gap in the overall score.
  */
-export default function CompareView({ items, config, selection, onSelect, onOpen }) {
+export default function CompareView({ items, config, selection, onSelect, onOpen, onAdd }) {
   if (items.length < 2) {
     return (
       <div className="empty">
         <h2>Not enough to compare</h2>
-        <p>
-          Add at least two {config.items} and you can put any pair side by side here — cover art,
-          every category score, and the notes you wrote for each.
-        </p>
+        <button type="button" className="btn btn--primary btn--lg" onClick={onAdd}>Add {config.Item}</button>
       </div>
     );
   }

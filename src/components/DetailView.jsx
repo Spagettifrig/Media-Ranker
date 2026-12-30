@@ -12,10 +12,10 @@ import { isGoldScore, ordinal } from '../lib/score.js';
 import { allImagesOf } from '../lib/model.js';
 import { trophiesFor, trophyTitle } from '../lib/awards.js';
 import { hasPlatforms, platformGroups, platformLabels } from '../lib/media.js';
-import { formatDate, formatHours } from '../lib/stats.js';
+import { formatDate } from '../lib/stats.js';
 
 const VISIBILITY_OPTIONS = [
-  { value: 'inherit', label: 'Inherit' },
+  { value: 'inherit', label: 'Default' },
   { value: 'public', label: 'Public' },
   { value: 'private', label: 'Private' },
 ];
@@ -291,7 +291,6 @@ export default function DetailView({
               </>
             ) : null}
 
-            {isMain && images.length > 1 ? <span className="stage__badge">Main image</span> : null}
           </div>
 
           {images.length > 0 ? (
@@ -323,14 +322,11 @@ export default function DetailView({
               </div>
 
               <div className="stage__buttons">
-                <button
-                  type="button"
-                  className="btn btn--ghost btn--sm"
-                  onClick={() => onMakeMain(currentFile)}
-                  disabled={isMain || !currentFile}
-                >
-                  Set as main
-                </button>
+                {isMain ? null : (
+                  <button type="button" className="btn btn--ghost btn--sm" onClick={() => onMakeMain(currentFile)}>
+                    Set as main
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn--danger-ghost btn--sm btn--icon"
@@ -349,7 +345,7 @@ export default function DetailView({
         <section className="scores" aria-label="Scores">
           {item.unrated ? (
             <div className="unrated-notice">
-              <div><h3>Unrated — your scores are a draft</h3><p>Adjust the categories below, then finish your rating. Until then, this {config.item} stays out of rankings, statistics and community reviews.</p></div>
+              <h3>Unrated — your scores are a draft</h3>
               <button className="btn btn--primary" disabled={enabledCount === 0} onClick={onFinishRating}>Finish rating</button>
             </div>
           ) : <ScoreSlider
@@ -359,10 +355,8 @@ export default function DetailView({
             readOnly
             hint={
               enabledCount < categories.length
-                ? `Average of ${enabledCount} of ${categories.length} categories below — ${
-                    categories.length - enabledCount
-                  } marked N/A`
-                : `Average of the ${categories.length} categories below`
+                ? `Average of ${enabledCount} of ${categories.length} categories`
+                : undefined
             }
           />}
 
@@ -387,12 +381,11 @@ export default function DetailView({
           {config.descriptionFields.map((field) => (
             <label key={field.key} className={`note note--${field.key === 'overall' ? 'overall' : 'category'}`}>
               <span className="note__label">{field.label}</span>
-              <textarea
-                className="note__input"
+              <NoteInput
+                key={item.id}
                 value={item.descriptions[field.key] ?? ''}
                 placeholder={field.placeholder}
-                onChange={(event) => onDescriptionChange(field.key, event.target.value)}
-                rows={field.key === 'overall' ? 3 : 4}
+                onChange={(value) => onDescriptionChange(field.key, value)}
               />
             </label>
           ))}
@@ -415,11 +408,6 @@ export default function DetailView({
               />
               <span className="field__unit">{config.hours.unit}</span>
             </div>
-            <span className="field__hint">
-              {item.hoursPlayed === null
-                ? config.hours.untracked
-                : `${formatHours(item.hoursPlayed)} ${config.hours.logged}`}
-            </span>
           </label>
 
           <div className="field">
@@ -431,12 +419,9 @@ export default function DetailView({
 
           <div className="field">
             <span className="field__label">Added to board</span>
-            <div className="field__control field__control--static">
-              <span className="field__static">
-                {item.addedAt ? formatDate(item.addedAt.slice(0, 10)) : 'Before this was tracked'}
-              </span>
-            </div>
-            <span className="field__hint">Used by the “Recently added” sort</span>
+            <span className="field__static">
+              {item.addedAt ? formatDate(item.addedAt.slice(0, 10)) : 'Unknown'}
+            </span>
           </div>
         </section>
 
@@ -490,10 +475,6 @@ export default function DetailView({
             <div className="settings__row">
               <div>
                 <p className="settings__row-title">Sharing</p>
-                <p className="settings__row-desc">
-                  Inherit follows your account's default (set in the Account sheet). Public or
-                  Private always override it for just this one review.
-                </p>
               </div>
               <div className="segmented" role="radiogroup" aria-label="Visibility">
                 {VISIBILITY_OPTIONS.map((option) => (
@@ -531,6 +512,24 @@ export default function DetailView({
       />
     ) : null}
     </>
+  );
+}
+
+/**
+ * One line until there is something in it. Once opened it stays open: closing
+ * it again as the focus leaves would move whatever was just being tapped.
+ */
+function NoteInput({ value, placeholder, onChange }) {
+  const [open, setOpen] = useState(value !== '');
+  return (
+    <textarea
+      className={`note__input${open ? ' is-open' : ''}`}
+      value={value}
+      placeholder={placeholder}
+      onFocus={() => setOpen(true)}
+      onChange={(event) => onChange(event.target.value)}
+      rows={open ? 4 : 1}
+    />
   );
 }
 

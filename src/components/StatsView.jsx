@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { scoreBand, scoreTextColor } from '../lib/score.js';
 import { ACCENT, formatHours, summarize } from '../lib/stats.js';
 import { tasteOf } from '../lib/taste.js';
@@ -8,7 +8,7 @@ import { tasteOf } from '../lib/taste.js';
  * went, and when things were played. Every chart is derived from the same
  * items array the board renders, so the two can never disagree.
  */
-export default function StatsView({ items, config, onOpen }) {
+export default function StatsView({ items, config, onOpen, onAdd }) {
   const stats = useMemo(() => summarize(items, config), [items, config]);
   const taste = useMemo(() => tasteOf(items, config), [items, config]);
 
@@ -16,10 +16,7 @@ export default function StatsView({ items, config, onOpen }) {
     return (
       <div className="empty">
         <h2>No stats yet</h2>
-        <p>
-          Rank a few {config.items} and this page fills in - score spread, category averages,
-          genres, {config.hours.label.toLowerCase()} and when you first got to each one.
-        </p>
+        <button type="button" className="btn btn--primary btn--lg" onClick={onAdd}>Add {config.Item}</button>
       </div>
     );
   }
@@ -182,7 +179,7 @@ function Taste({ taste, config }) {
   const verb = config.key === 'games' ? 'play' : 'watch';
   return (
     <Chart title="Your taste">
-      <div className="taste">
+      <div className={`taste${favourites.length > 0 ? '' : ' taste--lines'}`}>
         {favourites.length > 0 ? (
           <div className="taste__genres">
             <h3>Your best genres</h3>
@@ -268,7 +265,11 @@ function Columns({ items, format }) {
               <span className="col__value">{format(item.value)}</span>
             </div>
           </div>
-          <span className="col__label">{item.label}</span>
+          <span className="col__label">
+            {/* "40-49" is cut to "40" where nine of them do not fit side by side. */}
+            {item.label.split('-')[0]}
+            {item.label.includes('-') ? <span className="col__label-end">-{item.label.split('-')[1]}</span> : null}
+          </span>
         </div>
       ))}
     </div>
@@ -295,7 +296,15 @@ function Bar({ label, value, max, color, display, titleText = null, onSelect }) 
   );
 }
 
-const PLOT = { w: 720, h: 320, left: 44, right: 16, top: 16, bottom: 34 };
+const WIDE_PLOT = { w: 720, h: 320, left: 44, right: 16, top: 16, bottom: 34 };
+/** Drawn at about the size a phone shows it, so its text is not shrunk to nothing. */
+const PHONE_PLOT = { w: 330, h: 250, left: 32, right: 12, top: 12, bottom: 30 };
+
+const phone = window.matchMedia('(max-width: 720px)');
+const watchPhone = (changed) => {
+  phone.addEventListener('change', changed);
+  return () => phone.removeEventListener('change', changed);
+};
 
 /**
  * Past this ratio between the longest and shortest entry, a linear axis is
@@ -316,6 +325,7 @@ function decadeTicks(lo, hi) {
 }
 
 function Scatter({ points, onOpen }) {
+  const PLOT = useSyncExternalStore(watchPhone, () => phone.matches) ? PHONE_PLOT : WIDE_PLOT;
   const hours = points.map((point) => point.hours);
   const maxHours = Math.max(...hours);
   const minHours = Math.min(...hours);

@@ -73,7 +73,7 @@ export async function renderRecapPoster(recap) {
     ctx.fillRect(x, y, w, h);
     if (img) {
       const scale = Math.max(w / img.width, h / img.height);
-      ctx.drawImage(img, x + (w - img.width * scale) / 2, y + (h - img.height * scale) / 2, img.width * scale, img.height * scale);
+      ctx.drawImage(img, x + (w - img.width * scale) / 2, y, img.width * scale, img.height * scale);
     }
     ctx.restore();
   };

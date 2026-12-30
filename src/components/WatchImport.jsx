@@ -17,10 +17,10 @@ const SOURCES = [
     name: 'Netflix',
     steps: [
       { text: 'Open Netflix in your browser and sign in.', link: ['Open Netflix account', 'https://www.netflix.com/account'] },
-      { text: 'Click Profiles, then your own profile.' },
-      { text: 'Click Viewing activity.' },
-      { text: 'Scroll to the bottom and click Download all. A file called NetflixViewingHistory.csv is saved.' },
-      { text: 'Come back here, click Choose file and pick that file.' },
+      { text: 'Press Profiles, then your own profile.' },
+      { text: 'Press Viewing activity.' },
+      { text: 'Scroll to the bottom and press Download all. A file called NetflixViewingHistory.csv is saved.' },
+      { text: 'Come back here, press Choose file and pick that file.' },
     ],
     note: 'Netflix lists everything you pressed play on, even for a minute, so untick anything you did not really watch.',
   },
@@ -32,7 +32,7 @@ const SOURCES = [
       { text: 'Add Simkl’s browser extension.', link: ['Open the extension', SIMKL_EXTENSION] },
       { text: 'In the extension, switch on Crunchyroll, then wait for it to finish importing.' },
       { text: 'On Simkl’s backup page, use the free download of the .zip with .json files (free once a month).', link: ['Open Simkl backup', 'https://simkl.com/apps/backup/'] },
-      { text: 'Come back here, click Choose file and pick the .zip. You do not need to unzip it.' },
+      { text: 'Come back here, press Choose file and pick the .zip. You do not need to unzip it.' },
     ],
     note: 'The extension is made by Simkl, not by Game Ranker or Crunchyroll, and some of its reviews say syncing does not always work.',
   },
@@ -43,8 +43,8 @@ const SOURCES = [
       { text: 'These services have no simple download, so a free Trakt account collects your history. Make one and sign in.', link: ['Open Trakt', 'https://trakt.tv/'] },
       { text: 'Add the Universal Trakt Scrobbler browser extension and connect it to Trakt.', link: ['Open the extension', TRAKT_EXTENSION] },
       { text: 'In the extension, open the history sync, choose your service and sync what you watched.' },
-      { text: 'On Trakt, open Settings, then Data, and click Export now under Raw Export. Save the .zip when it is ready.', link: ['Open Trakt data', 'https://trakt.tv/settings/data'] },
-      { text: 'Come back here, click Choose file and pick the .zip. You do not need to unzip it.' },
+      { text: 'On Trakt, open Settings, then Data, and press Export now under Raw Export. Save the .zip when it is ready.', link: ['Open Trakt data', 'https://trakt.tv/settings/data'] },
+      { text: 'Come back here, press Choose file and pick the .zip. You do not need to unzip it.' },
     ],
     note: 'The extension is made by other people, and which services it can read changes. Already using Trakt? Start at step 4.',
   },
@@ -53,8 +53,8 @@ const SOURCES = [
     name: 'Letterboxd',
     steps: [
       { text: 'Open Letterboxd’s data settings and sign in.', link: ['Open Letterboxd settings', 'https://letterboxd.com/settings/data/'] },
-      { text: 'Click Export your data and save the .zip.' },
-      { text: 'Come back here, click Choose file and pick the .zip. You do not need to unzip it.' },
+      { text: 'Press Export your data and save the .zip.' },
+      { text: 'Come back here, press Choose file and pick the .zip. You do not need to unzip it.' },
     ],
     note: 'Letterboxd is movies only. Your star ratings there are not copied.',
   },
@@ -64,7 +64,7 @@ const SOURCES = [
     steps: [
       { text: 'For Disney+ or anything else: open Notepad and type one movie or show per line.' },
       { text: 'Save it as a .txt file.' },
-      { text: 'Come back here, click Choose file and pick it.' },
+      { text: 'Come back here, press Choose file and pick it.' },
     ],
     note: 'A spreadsheet saved as .csv works too, as long as one column is called Title. Columns called Year and Type (movie or show) make the matching better.',
   },
@@ -215,15 +215,13 @@ export default function WatchImport({ movies, series, onImport, onClose }) {
 
   return createPortal(
     <div className="overlay" onPointerDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
-      <section ref={dialog} aria-busy={busy} tabIndex={-1} className="sheet steam-import" role="dialog" aria-modal="true" aria-labelledby="watch-title" aria-describedby="watch-description">
-        <header className="steam-import__heading">
-          <div>
-            <h2 id="watch-title">Import your movies and shows</h2>
-            <p id="watch-description">Get a file of what you have watched, then pick it here. Movies go to Movies and shows go to Series, all unrated. Nothing you already have is changed.</p>
-          </div>
+      <section ref={dialog} aria-busy={busy} tabIndex={-1} className="sheet steam-import" role="dialog" aria-modal="true" aria-labelledby="watch-title">
+        <header className="sheet__head">
+          <h2 id="watch-title">Import your movies and shows</h2>
           <CloseButton disabled={busy} onClick={onClose} label="Close import" />
         </header>
-        <div className="steam-collection-switch steam-import__platforms" role="group" aria-label="Import from">
+        <div className="steam-import__body">
+        <div className="steam-import__platforms" role="group" aria-label="Import from">
           {SOURCES.map((option) => (
             <button key={option.key} className={`btn ${source.key === option.key ? 'btn--primary' : 'btn--ghost'}`}
               aria-pressed={source.key === option.key} disabled={busy} onClick={() => { setSource(option); setFound(null); setProgress(''); setError(''); }}>{option.name}</button>
@@ -293,10 +291,11 @@ export default function WatchImport({ movies, series, onImport, onClose }) {
             <ul>{found.missed.map((title, index) => <li key={`${title}-${index}`}>{title}</li>)}</ul>
           </details> : null}
           {rows.length ? <footer className="steam-import__footer">
-            <span>{chosen.length} selected · no ratings assigned</span>
+            <span>{chosen.length} selected</span>
             <button className="btn btn--primary" disabled={busy || !chosen.length} onClick={importChosen}>Import {plural(chosen.length, 'title')}</button>
           </footer> : null}
         </> : null}
+        </div>
       </section>
     </div>, document.body,
   );

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ContextMenu from './ContextMenu.jsx';
 import SaveIndicator from './SaveIndicator.jsx';
 import { IS_WEB } from '../lib/platform.js';
@@ -37,6 +37,7 @@ export default function TopStrip({
 }) {
   const stripRef = useRef(null);
   const addRef = useRef(null);
+  const tabsRef = useRef(null);
   const [addMenu, setAddMenu] = useState(null);
   const closeAddMenu = useCallback(() => setAddMenu(null), []);
 
@@ -52,6 +53,14 @@ export default function TopStrip({
     observer.observe(node);
     return () => observer.disconnect();
   }, []);
+
+  // All five fit on an ordinary phone; with large text they scroll, and the
+  // open one must not be the one that is off the edge.
+  useEffect(() => {
+    const tabs = tabsRef.current;
+    const tab = tabs?.querySelector('.is-active');
+    if (tab) tabs.scrollLeft = tab.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;
+  }, [view, config.key]);
 
   function openAddMenu() {
     if (addMenu) {
@@ -84,7 +93,7 @@ export default function TopStrip({
         <h1>{config.title}</h1>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="View" onKeyDown={handleKeyDown}>
+      <div className="tabs" ref={tabsRef} role="tablist" aria-label="View" onKeyDown={handleKeyDown}>
         {VIEWS.map((item) => (
           <button
             key={item.key}

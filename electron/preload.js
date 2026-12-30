@@ -124,6 +124,9 @@ contextBridge.exposeInMainWorld('api', {
   /** Sign in to an existing account. Resolves to { ok, user } or { ok: false, error }. */
   signIn: (email, password) => ipcRenderer.invoke('auth:signIn', { email, password }),
 
+  /** Email a link for choosing a new password. Resolves to { ok } or { ok: false, error }. */
+  requestPasswordReset: (email) => ipcRenderer.invoke('auth:requestPasswordReset', email),
+
   /** Sign out. Purely a cloud session change - local data is never touched. */
   signOut: () => ipcRenderer.invoke('auth:signOut'),
 

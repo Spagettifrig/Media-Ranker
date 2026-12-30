@@ -241,7 +241,7 @@ function fromIgdb(game) {
       ...(game.themes ?? []).map((theme) => theme?.name),
     ].filter(Boolean),
     modeIds: (game.game_modes ?? []).map((mode) => mode?.id).filter(Number.isFinite),
-    // How many people rated it, used only to break ranking ties - see rank().
+    // How many people rated it, which rank() weighs in.
     popularity: Number(game.total_rating_count) || 0,
     // Deliberately null: "hours played" is the user's own log, not a fact
     // about the game, so the database has no business filling it in.
@@ -369,6 +369,19 @@ const SEARCH_DISPLAY_LIMIT = 50;
  */
 const STRONG_MATCH = 900;
 
+/** The lowest score a title gets for actually containing the query, not just resembling it. */
+const LITERAL_MATCH = 460;
+
+/** Ratings enough that a title matching outright is surely the one that was meant. */
+const WELL_KNOWN = 50;
+
+/**
+ * What being well known adds to a literal match: 150 for every tenfold in
+ * ratings. Enough for a famous game to pass an unheard-of one that happens to
+ * be called exactly what was typed, not enough to pass a known exact title.
+ */
+const fame = (result) => 150 * Math.log10(1 + (result.popularity ?? 0));
+
 /**
  * Titles are compared with punctuation, case and accents flattened away, so
  * "Marvel's Spider-Man" and "marvel spider man" are the same string.
@@ -477,14 +490,10 @@ function relevance(query, title) {
   return best >= 0.6 ? Math.round(best * 500) : 0;
 }
 
-/** The best score anything in this batch manages against the query. */
-function bestRelevance(query, results) {
-  return results.reduce((best, result) => Math.max(best, relevance(query, result.title)), 0);
-}
-
 /**
- * Re-order by title relevance. Titles that match equally well are separated by
- * how many people have rated them, which is what decides between the game the
+ * Re-order by title relevance, plus how well known a literal match is. Titles
+ * only reached by fuzzy matching get no such help, but equal ones are still
+ * separated by how many people have rated them, which is what decides between the game the
  * user meant and a shovelware title with a similar name - "Minecarft" is as
  * close to "MineCart" as it is to "Minecraft", and only one of those is the
  * game anybody was looking for. The provider's own order breaks any remaining
@@ -492,7 +501,10 @@ function bestRelevance(query, results) {
  */
 function rank(query, results) {
   return results
-    .map((result, index) => ({ result, index, score: relevance(query, result.title) }))
+    .map((result, index) => {
+      const match = relevance(query, result.title);
+      return { result, index, score: match >= LITERAL_MATCH ? match + fame(result) : match };
+    })
     .sort(
       (a, b) =>
         b.score - a.score ||
@@ -524,10 +536,14 @@ const PROVIDERS = {
         )
       ).map(fromIgdb);
 
-      // A title that matches outright is the answer; asking twice would only
-      // cost a request and a round trip. Anything less - a near miss, or
-      // nothing at all - is worth a second look for a misspelling.
-      const clause = bestRelevance(safe, primary) >= STRONG_MATCH ? null : igdbSpellingClause(safe);
+      // A well-known title that matches outright is the answer; asking twice
+      // would only cost a round trip. Anything less is worth a second look:
+      // for the famous games IGDB's own search left out ("zelda" matches an
+      // obscure handheld exactly and never mentions Breath of the Wild), or,
+      // with no outright match at all, for a misspelling.
+      const matches = primary.filter((result) => relevance(safe, result.title) >= STRONG_MATCH);
+      if (matches.some((result) => result.popularity >= WELL_KNOWN)) return primary;
+      const clause = matches.length > 0 ? `name ~ *"${safe}"*` : igdbSpellingClause(safe);
       if (!clause) return primary;
 
       // No `search` clause here, so this one can be sorted: most-rated first,
@@ -763,7 +779,10 @@ async function findWatched({ kind, title, year, tmdb, fallbacks = [] }, credenti
   }
 
   const lookUp = async (key, name, nameYear) => {
-    const same = (await search(key, name, credentials)).filter((result) => relevance(name, result.title) >= STRONG_MATCH);
+    // Best title first: here the exact name matters more than how famous it is.
+    const same = (await search(key, name, credentials))
+      .filter((result) => relevance(name, result.title) >= STRONG_MATCH)
+      .sort((a, b) => relevance(name, b.title) - relevance(name, a.title));
     // Streaming and release dates straddle a new year often enough to allow one either way.
     const close = nameYear ? same.filter((result) => Math.abs((result.year ?? 0) - nameYear) <= 1) : same;
     return close[0] ?? null;
@@ -791,4 +810,4 @@ async function findWatched({ kind, title, year, tmdb, fallbacks = [] }, credenti
   return null;
 }
 
-module.exports = { search, detail, status, releaseYears, steamMatches, findWatched };
+module.exports = { rank, search, detail, status, releaseYears, steamMatches, findWatched };

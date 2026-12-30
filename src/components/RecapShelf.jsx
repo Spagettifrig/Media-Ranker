@@ -58,7 +58,6 @@ export function RecapInvite({ recap, onAnswer }) {
           <button ref={first} type="button" className="btn btn--primary btn--lg" onClick={() => onAnswer(true)}>Watch it</button>
           <button type="button" className="btn btn--ghost btn--lg" onClick={() => onAnswer(false)}>Later</button>
         </div>
-        <p className="recap-invite__note">You can also find it in the sidebar through January, and on the Stats page after that.</p>
       </section>
     </div>,
     document.body,

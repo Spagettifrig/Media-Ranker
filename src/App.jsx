@@ -43,7 +43,7 @@ import {
 import { UNDO_MS, orphanedImages, restoreItems, takeItems } from './lib/undo-delete.js';
 import { mergeUnrated, signature, syncedFrom, unratedChanges } from './lib/unrated-sync.js';
 import { exportFileName, renderRankingImage } from './lib/export-image.js';
-import { DEFAULT_COVER_ASPECT, normalizeCoverAspect } from './lib/settings.js';
+import { COVER_ASPECT_VERSION, DEFAULT_COVER_ASPECT, savedCoverAspect } from './lib/settings.js';
 
 const AUTOSAVE_DELAY_MS = 200;
 const REVIEW_PUSH_DELAY_MS = 600;
@@ -64,6 +64,7 @@ const emptyCredentials = () => Object.fromEntries(CREDENTIAL_KEYS.map((key) => [
 const settingsPayload = ({ theme, coverAspect, credentials, trophies, awardsSync }) => ({
   theme,
   coverAspect,
+  coverAspectVersion: COVER_ASPECT_VERSION,
   awardsSync,
   // Cached so a board still shows its trophies on an offline launch. Awards
   // results never change once published, so a stale cache is only ever
@@ -139,7 +140,9 @@ export default function App() {
   const [exporting, setExporting] = useState(false);
   const [saveState, setSaveState] = useState('idle'); // idle | saving | saved
   const [showSettings, setShowSettings] = useState(false);
-  const [showAccount, setShowAccount] = useState(false);
+  // The link in a password email lands on the form for choosing a new one.
+  const [recovery, setRecovery] = useState(() => window.api.recovery ?? null);
+  const [showAccount, setShowAccount] = useState(Boolean(recovery));
   const [showCatalog, setShowCatalog] = useState(false);
   const [showSteam, setShowSteam] = useState(false);
   const [showWatched, setShowWatched] = useState(false);
@@ -267,6 +270,14 @@ export default function App() {
     setUser(response.user);
     return null;
   }, []);
+
+  const setNewPassword = useCallback(async (password) => {
+    const response = await window.api.setNewPassword(recovery.tokens, password);
+    if (!response?.ok) return response?.error ?? 'Could not save that password.';
+    setRecovery(null);
+    setUser(response.user);
+    return null;
+  }, [recovery]);
 
   const signOut = useCallback(async () => {
     await window.api.signOut();
@@ -525,7 +536,7 @@ export default function App() {
         setTheme(saved.settings.theme);
       }
       if (saved?.settings?.coverAspect) {
-        setCoverAspect(normalizeCoverAspect(saved.settings.coverAspect));
+        setCoverAspect(savedCoverAspect(saved.settings));
       }
       const loadedCredentials = emptyCredentials();
       for (const key of CREDENTIAL_KEYS) {
@@ -1233,6 +1244,7 @@ export default function App() {
   function goTo(open) {
     setShowSettings(false);
     setShowAccount(false);
+    setRecovery(null);
     setShowFriends(false);
     setProfileTarget(null);
     setShowCatalog(false);
@@ -1280,10 +1292,12 @@ export default function App() {
           onSignUp={signUp}
           onSignIn={signIn}
           onSignOut={signOut}
+          recovery={recovery}
+          onNewPassword={setNewPassword}
           profile={profile}
           onDefaultVisibilityChange={updateDefaultVisibility}
           onUsernameChange={updateUsername}
-          onClose={() => setShowAccount(false)}
+          onClose={() => { setShowAccount(false); setRecovery(null); }}
         />
       ) : null}
       {profileTarget ? (
@@ -1415,17 +1429,15 @@ export default function App() {
 
         {state.view === 'board' ? (
           <>
-            {unratedItems.length > 0 ? (
-              <div className="steam-collection-switch" role="group" aria-label="Ranked or unrated">
-                <button className={`btn ${!unratedBoard ? 'btn--primary' : 'btn--ghost'}`} aria-pressed={!unratedBoard} onClick={() => setShowUnrated(false)}>Ranked ({rankedItems.length})</button>
-                <button className={`btn ${unratedBoard ? 'btn--primary' : 'btn--ghost'}`} aria-pressed={unratedBoard} onClick={() => setShowUnrated(true)}>Unrated ({unratedItems.length})</button>
-                {unratedBoard ? <span>Open a {config.item} and finish its rating to add it to your ranked board.</span> : null}
-              </div>
-            ) : null}
             <FilterBar
               config={config}
+              items={items}
               filters={state.filters}
               onChange={setFilters}
+              collections={unratedItems.length > 0 ? [
+                { key: 'ranked', label: `Ranked (${rankedItems.length})`, on: !unratedBoard, onSelect: () => setShowUnrated(false) },
+                { key: 'unrated', label: `Unrated (${unratedItems.length})`, on: unratedBoard, onSelect: () => setShowUnrated(true) },
+              ] : null}
               total={boardItems.length}
               shown={shown.length}
               onExport={handleExport}
@@ -1459,7 +1471,7 @@ export default function App() {
 
         {state.view === 'stats' ? (
           <>
-            <StatsView items={rankedItems} config={config} onOpen={setOpenId} />
+            <StatsView items={rankedItems} config={config} onOpen={setOpenId} onAdd={() => setShowCatalog(true)} />
             <RecapShelf libraries={libraries} onWatch={setRecapYear}
               onOpenItem={(key, id) => { setLibrary(key); setUi((prev) => ({ ...prev, [key]: { ...prev[key], openId: id } })); }} />
           </>
@@ -1472,11 +1484,12 @@ export default function App() {
             selection={state.compare}
             onSelect={selectCompare}
             onOpen={setOpenId}
+            onAdd={() => setShowCatalog(true)}
           />
         ) : null}
 
         {state.view === 'awards' ? (
-          <AwardsView config={config} items={rankedItems} user={user} libraryKey={library} />
+          <AwardsView config={config} items={rankedItems} user={user} libraryKey={library} onSignIn={() => setShowAccount(true)} />
         ) : null}
       </main>
     </div>

@@ -18,7 +18,6 @@ export default function NextView({ items, config, onReorder, onDone, onOpen, onR
     return (
       <div className="empty">
         <h2>Nothing lined up</h2>
-        <p>{config.next.empty}</p>
         <button type="button" className="btn btn--primary btn--lg" onClick={onAdd} disabled={importing}>Add {config.Item}</button>
       </div>
     );

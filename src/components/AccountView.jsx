@@ -17,6 +17,8 @@ export default function AccountView({
   onSignUp,
   onSignIn,
   onSignOut,
+  recovery = null,
+  onNewPassword,
   profile,
   onDefaultVisibilityChange,
   onUsernameChange,
@@ -46,15 +48,16 @@ export default function AccountView({
         </header>
 
         <div className="settings__body">
-          <AccountBody
+          {recovery?.tokens ? <NewPassword onSave={onNewPassword} /> : <AccountBody
             user={user}
+            notice={recovery?.error ?? null}
             onSignUp={onSignUp}
             onSignIn={onSignIn}
             onSignOut={onSignOut}
             profile={profile}
             onDefaultVisibilityChange={onDefaultVisibilityChange}
             onUsernameChange={onUsernameChange}
-          />
+          />}
         </div>
       </div>
     </div>,
@@ -183,8 +186,44 @@ function SupporterRow({ profile }) {
   );
 }
 
+/** Where the link in a password email ends up. */
+function NewPassword({ onSave }) {
+  const [password, setPassword] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function save(event) {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    // On success the parent drops the recovery, and this form with it.
+    const failure = await onSave(password);
+    setPending(false);
+    if (failure) setError(failure);
+  }
+
+  return (
+    <form className="settings__section" onSubmit={save}>
+      <div className="settings__creds">
+        <label className="field">
+          <span className="field__label">New password</span>
+          <span className="field__control">
+            <input type="password" className="field__input" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" />
+          </span>
+        </label>
+      </div>
+      {error ? <p className="field__hint field__hint--error" role="alert">{error}</p> : null}
+      <div className="settings__account-actions">
+        <button type="submit" className="btn btn--primary" disabled={pending || !password}>Save password</button>
+      </div>
+    </form>
+  );
+}
+
 function AccountBody({
   user,
+  notice = null,
   onSignUp,
   onSignIn,
   onSignOut,
@@ -195,12 +234,29 @@ function AccountBody({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(notice);
+  const [sent, setSent] = useState(false);
+
+  async function forgot() {
+    if (pending) return;
+    setSent(false);
+    if (!email) {
+      setError('Type your email first.');
+      return;
+    }
+    setPending(true);
+    setError(null);
+    const response = await window.api.requestPasswordReset(email);
+    setPending(false);
+    if (response?.ok) setSent(true);
+    else setError(response?.error ?? 'Could not send that email.');
+  }
 
   async function submit(action) {
     if (pending) return;
     setPending(true);
     setError(null);
+    setSent(false);
     const run = action === 'signUp' ? onSignUp : onSignIn;
     const failure = await run(email, password);
     setPending(false);
@@ -254,7 +310,13 @@ function AccountBody({
   }
 
   return (
-    <section className="settings__section">
+    <form
+      className="settings__section"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (email && password) submit('signIn');
+      }}
+    >
       <div className="settings__creds">
         <label className="field">
           <span className="field__label">Email</span>
@@ -283,26 +345,25 @@ function AccountBody({
         </label>
       </div>
 
-      {error ? <p className="field__hint field__hint--error">{error}</p> : null}
+      {error ? <p className="field__hint field__hint--error" role="alert">{error}</p> : null}
+      {sent ? <p className="field__hint" role="status">Check your email for a link.</p> : null}
 
       <div className="settings__account-actions">
-        <button
-          type="button"
-          className="btn btn--ghost btn--sm"
-          disabled={pending || !email || !password}
-          onClick={() => submit('signIn')}
-        >
+        <button type="submit" className="btn btn--primary" disabled={pending || !email || !password}>
           Sign in
         </button>
         <button
           type="button"
-          className="btn btn--primary btn--sm"
+          className="btn btn--ghost"
           disabled={pending || !email || !password}
           onClick={() => submit('signUp')}
         >
           Sign up
         </button>
+        <button type="button" className="btn settings__forgot" disabled={pending} onClick={forgot}>
+          Forgot password?
+        </button>
       </div>
-    </section>
+    </form>
   );
 }

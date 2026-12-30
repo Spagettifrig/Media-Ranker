@@ -33,6 +33,21 @@ import { WebBuffer } from './buffer.js';
 import { IMAGES, SONGS, STATE, idbDelete, idbGet, idbKeys, idbPut } from './idb.js';
 import { version } from '../../package.json';
 
+/**
+ * A password email opens the site with the account's tokens after the `#`.
+ * Read once, and taken out of the address straight away so they are not left
+ * in the browser's history. Null on every ordinary visit.
+ */
+function takeRecoveryLink() {
+  const hash = new URLSearchParams(window.location.hash.slice(1));
+  const failed = hash.get('error_description');
+  if (hash.get('type') !== 'recovery' && !failed) return null;
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  if (failed) return { error: 'That link has expired. Ask for a new one.' };
+  const tokens = { access_token: hash.get('access_token'), refresh_token: hash.get('refresh_token') };
+  return tokens.access_token && tokens.refresh_token ? { tokens } : null;
+}
+
 /* ------------------------------------------------------------------ *
  * Remote images
  * ------------------------------------------------------------------ */
@@ -536,6 +551,9 @@ const api = {
   signUp: (email, password) => supabase.signUp({ email, password }),
   signIn: (email, password) => supabase.signIn({ email, password }),
   signOut: () => supabase.signOut(),
+  requestPasswordReset: (email) => supabase.requestPasswordReset(email, `${window.location.origin}/`),
+  recovery: takeRecoveryLink(),
+  setNewPassword: (tokens, password) => supabase.setNewPassword(tokens, password),
   getCurrentUser: async () => supabase.toPublicUser(await supabase.getSession()),
 
   onAuthChange: (callback) =>

@@ -1,6 +1,6 @@
 {
   "name": "game-ranker",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "description": "Rank and review your games - offline, local-first.",
   "author": "Game Ranker",
@@ -19,7 +19,7 @@
     "icon": "node scripts/make-icon.js",
     "dist": "npm run icon && npm run build && electron-builder --win nsis",
     "tag": "node scripts/tag-release.js",
-    "release": "npm run icon && npm run build && npm run tag && electron-builder --win nsis --publish always"
+    "release": "node scripts/publish-release.js --check && npm run icon && npm run build && npm run tag && electron-builder --win nsis --publish never && node scripts/publish-release.js"
   },
   "build": {
     "appId": "com.gameranker.app",

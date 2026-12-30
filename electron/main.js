@@ -931,6 +931,10 @@ function registerIpc() {
     return supabase.signIn({ email, password });
   });
 
+  ipcMain.handle('auth:requestPasswordReset', async (_event, email) => {
+    return supabase.requestPasswordReset(String(email ?? ''));
+  });
+
   ipcMain.handle('auth:signOut', async () => {
     return supabase.signOut();
   });

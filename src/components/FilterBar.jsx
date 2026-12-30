@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Dropdown from './Dropdown.jsx';
 import TagChips from './TagChips.jsx';
 import { SORTS, isFiltered, isReorderable } from '../lib/collection.js';
-import { hasPlatforms, platformGroups } from '../lib/media.js';
 import { EXPORT_FORMATS } from '../lib/export-image.js';
 import { useAutoHide } from '../lib/use-auto-hide.js';
 
@@ -12,6 +11,8 @@ import { useAutoHide } from '../lib/use-auto-hide.js';
  */
 export default function FilterBar({
   config,
+  items = [],
+  collections = null,
   filters,
   onChange,
   total,
@@ -23,11 +24,35 @@ export default function FilterBar({
 }) {
   const filtered = isFiltered(filters);
   const [open, setOpen] = useState(false);
+  // On a phone the search is an icon until it is wanted, when it has to share
+  // its row with the ranked/unrated switch.
+  const [searching, setSearching] = useState(false);
+  const inputRef = useRef(null);
   const barRef = useRef(null);
   const markRef = useRef(null);
   useAutoHide(barRef, markRef);
   const platforms = filters.platforms ?? [];
   const tagCount = filters.genres.length + filters.modes.length + platforms.length;
+
+  // Only what the library actually has: a tag nothing carries can only ever
+  // empty the board. Whatever is switched on stays, so it can be switched off.
+  const used = useMemo(() => {
+    const has = (field) => new Set([...items.flatMap((item) => item[field] ?? []), ...(filters[field] ?? [])]);
+    const genres = has('genres');
+    const modes = has('modes');
+    const consoles = has('platforms');
+    return {
+      genres: config.genres.filter((tag) => genres.has(tag.key)),
+      modes: config.modes.filter((tag) => modes.has(tag.key)),
+      platforms: (config.platforms ?? []).filter((tag) => consoles.has(tag.key)),
+    };
+  }, [items, filters, config]);
+  const nothingTagged = used.genres.length + used.modes.length + used.platforms.length === 0;
+
+  function setInput(node) {
+    inputRef.current = node;
+    if (searchRef) searchRef.current = node;
+  }
 
   function patch(next) {
     onChange({ ...filters, ...next });
@@ -43,20 +68,46 @@ export default function FilterBar({
   return (
     <>
     <div ref={markRef} aria-hidden="true" />
-    <div ref={barRef} className={`filters${open || tagCount > 0 ? ' filters--open' : ''}`}>
+    <div
+      ref={barRef}
+      className={[
+        'filters',
+        open || tagCount > 0 ? 'filters--open' : '',
+        collections ? 'filters--switch' : '',
+      ].filter(Boolean).join(' ')}
+      // Not a class: use-auto-hide.js keeps its own classes on this element.
+      data-searching={searching || filters.query ? '' : undefined}
+    >
       <div className="filters__row">
+        {collections ? (
+          <div className="segmented collection-switch" role="group" aria-label="Ranked or unrated">
+            {collections.map((entry) => (
+              <button
+                key={entry.key}
+                type="button"
+                className={`segmented__item${entry.on ? ' is-on' : ''}`}
+                aria-pressed={entry.on}
+                onClick={entry.onSelect}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="search">
           <span className="search__icon" aria-hidden="true">
             <SearchIcon />
           </span>
           <input
-            ref={searchRef}
+            ref={setInput}
             type="search"
             className="search__input"
             value={filters.query}
-            placeholder={`Search ${config.items} by title or notes...`}
+            placeholder={`Search ${config.items}...`}
             aria-label={`Search ${config.items}`}
             onChange={(event) => patch({ query: event.target.value })}
+            onFocus={() => setSearching(true)}
+            onBlur={() => setSearching(false)}
             onKeyDown={(event) => {
               if (event.key === 'Escape' && filters.query) {
                 event.stopPropagation();
@@ -75,6 +126,20 @@ export default function FilterBar({
             </button>
           ) : null}
         </div>
+
+        <button
+          type="button"
+          className="btn btn--ghost btn--sm filters__search-toggle"
+          aria-label={`Search ${config.items}`}
+          onClick={() => {
+            // Shown first: a hidden field cannot take the focus, and a phone
+            // only opens its keyboard for a focus made during the tap itself.
+            barRef.current.dataset.searching = '';
+            inputRef.current?.focus();
+          }}
+        >
+          <SearchIcon />
+        </button>
 
         <Dropdown
           label="Sort"
@@ -101,49 +166,27 @@ export default function FilterBar({
 
       {open || tagCount > 0 ? (
         <div className="filters__panel">
-          <div className="filters__group">
-            <span className="filters__label">Genres</span>
-            <TagChips
-              tags={config.genres}
-              selected={filters.genres}
-              onToggle={(key) => toggle('genres', key)}
-              ariaLabel="Filter by genre"
-            />
-          </div>
-
-          <div className="filters__group">
-            <span className="filters__label">{config.modesLabel}</span>
-            <TagChips
-              tags={config.modes}
-              selected={filters.modes}
-              onToggle={(key) => toggle('modes', key)}
-              ariaLabel={`Filter by ${config.modesLabel.toLowerCase()}`}
-            />
-          </div>
-
-          {/* Narrowing to one console is how you get a per-console ranking:
-              the board renumbers what it shows, so filtering to PS2 gives you
-              your PS2 top ten in the order you already put them in. Several
-              consoles at once ORs rather than ANDs - "PS2 or PC", not the
-              handful of games you happened to own on both. */}
-          {hasPlatforms(config) ? (
-            <div className="filters__group filters__group--wide">
-              <span className="filters__label">{config.platformsLabel}</span>
-              <div className="platforms">
-                {platformGroups(config).map((group) => (
-                  <div key={group.label} className="platforms__group">
-                    <span className="platforms__family">{group.label}</span>
-                    <TagChips
-                      tags={group.platforms}
-                      selected={platforms}
-                      onToggle={(key) => toggle('platforms', key)}
-                      ariaLabel={`Filter by ${group.label} platform`}
-                    />
-                  </div>
-                ))}
-              </div>
+          {nothingTagged ? <p className="filters__status">No tags yet.</p> : null}
+          {[
+            ['genres', 'Genres', used.genres],
+            ['modes', config.modesLabel, used.modes],
+            // Narrowing to one console is how you get a per-console ranking:
+            // the board renumbers what it shows, so filtering to PS2 gives you
+            // your PS2 top ten in the order you already put them in. Several
+            // consoles at once ORs rather than ANDs - "PS2 or PC", not the
+            // handful of games you happened to own on both.
+            ['platforms', config.platformsLabel, used.platforms],
+          ].map(([field, label, tags]) => (tags.length > 0 ? (
+            <div key={field} className="filters__group">
+              <span className="filters__label">{label}</span>
+              <TagChips
+                tags={tags}
+                selected={filters[field] ?? []}
+                onToggle={(key) => toggle(field, key)}
+                ariaLabel={`Filter by ${label.toLowerCase()}`}
+              />
             </div>
-          ) : null}
+          ) : null))}
 
           {tagCount > 0 ? (
             <button
@@ -169,8 +212,7 @@ export default function FilterBar({
         )}
         {!isReorderable(filters) && total > 1 ? (
           <span className="filters__note">
-            {' '}
-            · drag to reorder is paused while this view is filtered or sorted
+            {' '}· reordering is off
           </span>
         ) : null}
       </p>

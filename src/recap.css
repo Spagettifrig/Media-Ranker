@@ -22,7 +22,7 @@
 
 .rc-tone-night { --bg: #0b0b0d; --ink: #f2f4f8; --soft: #a7afbf; --pop: #2fb457; --pop-ink: #07220f; }
 .rc-tone-green { --bg: #2fb457; --ink: #07220f; --soft: #0f3a1c; --pop: #07220f; --pop-ink: #2fb457; }
-.rc-tone-forest { --bg: #157f3c; --ink: #f0faf3; --soft: #cdebd6; --pop: #e4c10a; --pop-ink: #241e00; }
+.rc-tone-forest { --bg: #157f3c; --ink: #f0faf3; --soft: #e2f6e8; --pop: #e4c10a; --pop-ink: #241e00; }
 .rc-tone-yellow { --bg: #e4c10a; --ink: #241e00; --soft: #4a3f00; --pop: #241e00; --pop-ink: #e4c10a; }
 .rc-tone-amber { --bg: #f0a020; --ink: #2a1700; --soft: #553200; --pop: #2a1700; --pop-ink: #f0a020; }
 .rc-tone-orange { --bg: #ee7420; --ink: #2a1000; --soft: #4d1f00; --pop: #2a1000; --pop-ink: #ee7420; }
@@ -74,7 +74,7 @@
 .rc-note { margin: 0; font-size: max(13px, calc(1.4 * var(--u))); color: var(--soft); font-weight: 550; }
 
 .rc-cover { display: block; position: relative; overflow: hidden; border-radius: calc(0.7 * var(--u)); background: #232833; aspect-ratio: 3 / 4; }
-.rc-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rc-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .rc-cover > span { position: absolute; inset: 0; display: grid; place-items: center; padding: 8%; text-align: center; color: #e7eaf0; font-size: calc(1.2 * var(--u)); font-weight: 650; overflow: hidden; }
 
 .rc-btn {

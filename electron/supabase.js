@@ -381,6 +381,35 @@ async function signOut() {
   }
 }
 
+/**
+ * Emails a link that opens the website on its "new password" form. The website
+ * passes its own address; the desktop app has none to give, and the link then
+ * goes to the project's Site URL.
+ */
+async function requestPasswordReset(email, redirectTo) {
+  try {
+    const { error } = await getClient().auth.resetPasswordForEmail(email, redirectTo ? { redirectTo } : undefined);
+    if (error) return { ok: false, error: error.message };
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+/** The other half: `tokens` came in with that link, and leave the user signed in. */
+async function setNewPassword(tokens, password) {
+  try {
+    const { auth } = getClient();
+    const opened = await auth.setSession(tokens);
+    if (opened.error) return { ok: false, error: 'This link has expired. Ask for a new one.' };
+    const { error } = await auth.updateUser({ password });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, user: toPublicUser(opened.data.session) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 async function getSession() {
   try {
     const { data } = await getClient().auth.getSession();
@@ -798,6 +827,8 @@ module.exports = {
   signUp,
   signIn,
   signOut,
+  requestPasswordReset,
+  setNewPassword,
   getSession,
   onAuthStateChange,
   toPublicUser,

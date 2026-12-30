@@ -70,7 +70,7 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.roundRect(x, y, w, h, r);
 }
 
-/** object-fit: cover, done by hand. */
+/** object-fit: cover from the top edge, where a cover has its title. */
 function drawCover(ctx, img, x, y, w, h, radius) {
   ctx.save();
   roundRect(ctx, x, y, w, h, radius);
@@ -78,7 +78,7 @@ function drawCover(ctx, img, x, y, w, h, radius) {
   const scale = Math.max(w / img.width, h / img.height);
   const dw = img.width * scale;
   const dh = img.height * scale;
-  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+  ctx.drawImage(img, x + (w - dw) / 2, y, dw, dh);
   ctx.restore();
 }
 
